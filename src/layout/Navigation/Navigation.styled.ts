@@ -9,7 +9,8 @@ export const useStyles = createStyles(theme => ({
 		background: 'transparent',
 		top: 0,
 		backdropFilter: `blur(${rem('16px')})`,
-		backgroundColor: 'rgb(17 24 39/0.2)',
+		backgroundColor: 'rgba(21, 22, 26, 0.55)',
+		borderBottom: '1px solid rgba(236, 234, 230, 0.06)',
 	},
 
 	dropdown: {
@@ -20,7 +21,7 @@ export const useStyles = createStyles(theme => ({
 		zIndex: 99,
 		border: 0,
 		backdropFilter: `blur(${rem('16px')})`,
-		backgroundColor: 'rgb(17 24 39/0.2)',
+		backgroundColor: 'rgba(21, 22, 26, 0.96)',
 		borderRadius: 0,
 
 		[theme.fn.largerThan('sm')]: {
@@ -55,8 +56,8 @@ export const useStyles = createStyles(theme => ({
 		lineHeight: 1,
 		borderRadius: theme.radius.sm,
 		textDecoration: 'none',
-		color: theme.colors.gray[1],
-		fontSize: theme.fontSizes.md,
+		color: 'var(--rr-text)',
+		fontSize: theme.fontSizes.sm,
 		fontWeight: 500,
 		transition: 'all 0.5s ease-in-out',
 
@@ -67,7 +68,7 @@ export const useStyles = createStyles(theme => ({
 				bottom: -27,
 				width: '100%',
 				height: '4px',
-				background: 'red',
+				background: 'var(--rr-red)',
 				transition: 'all 0.3s ease-in-out',
 				transform: 'scale(0, 1)',
 			},

@@ -5,7 +5,7 @@
 	content: '';
 	position: absolute;
 	width: 100%;
-	background-color: red;
+	background-color: var(--rr-red);
 	height: 4px;
 	bottom: -7px;
 	border-radius: 10px;
@@ -16,4 +16,133 @@
 	top: 50%;
 	left: 50%;
 	transform: translate(-50%, -50%);
+}
+
+/* Horizontal shelves of posters: scroll-snap, no visible scrollbar on touch, thin one on desktop. */
+.rr-shelf {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(132px, 1fr);
+	gap: 14px;
+	overflow-x: auto;
+	scroll-snap-type: x mandatory;
+	scroll-padding-inline: 2px;
+	padding-bottom: 10px;
+	scrollbar-width: thin;
+	scrollbar-color: var(--rr-line) transparent;
+}
+.rr-shelf > * {
+	scroll-snap-align: start;
+}
+@media (min-width: 640px) {
+	.rr-shelf {
+		grid-auto-columns: 158px;
+	}
+}
+@media (min-width: 1200px) {
+	.rr-shelf {
+		grid-auto-columns: 176px;
+	}
+}
+
+.rr-poster-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	gap: 20px 14px;
+}
+@media (min-width: 768px) {
+	.rr-poster-grid {
+		grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+	}
+}
+
+/* Poster quick actions appear on hover and on keyboard focus; always visible on touch screens. */
+.rr-poster .rr-poster-actions {
+	opacity: 0;
+	transform: translateY(4px);
+	transition: opacity 160ms ease, transform 160ms ease;
+}
+.rr-poster:hover .rr-poster-actions,
+.rr-poster:focus-within .rr-poster-actions {
+	opacity: 1;
+	transform: none;
+}
+@media (hover: none) {
+	.rr-poster .rr-poster-actions {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.rr-display {
+	font-family: var(--font-display);
+	letter-spacing: 0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+.rr-quick-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 30px;
+	height: 30px;
+	border-radius: 999px;
+	border: 1px solid rgba(236, 234, 230, 0.16);
+	background: rgba(21, 22, 26, 0.84);
+	backdrop-filter: blur(6px);
+	color: var(--rr-text);
+	cursor: pointer;
+	transition: background-color 120ms ease, transform 120ms ease;
+}
+.rr-quick-btn:hover {
+	background: rgba(38, 41, 49, 0.96);
+}
+.rr-quick-btn:active {
+	transform: scale(0.92);
+}
+.rr-quick-btn:focus-visible {
+	outline: 2px solid var(--rr-amber);
+	outline-offset: 2px;
+}
+
+/* Ticket-stub stats: a row with dashed dividers, a 2 x 2 grid on phones. */
+.rr-stat-strip {
+	display: flex;
+	flex-wrap: wrap;
+	row-gap: 16px;
+}
+.rr-stat {
+	padding-right: 24px;
+	margin-right: 24px;
+	border-right: 1px dashed rgba(236, 234, 230, 0.22);
+}
+.rr-stat:last-child {
+	border-right: 0;
+	margin-right: 0;
+	padding-right: 0;
+}
+@media (max-width: 480px) {
+	.rr-stat-strip {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 0;
+	}
+	.rr-stat {
+		margin-right: 0;
+		padding-right: 16px;
+		border-right: 0;
+	}
+	.rr-stat:nth-child(odd) {
+		border-right: 1px dashed rgba(236, 234, 230, 0.22);
+		margin-right: 16px;
+	}
 }

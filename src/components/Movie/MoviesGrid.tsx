@@ -12,8 +12,6 @@ interface MovieByGenreProps {
 	setIsDisabled?: React.Dispatch<React.SetStateAction<boolean>>
 }
 
-// sir u have any work for me ??? some minor changes on isuit then i'll check with sir cris for nft connect
-
 const MoviesGrid: React.FC<MovieByGenreProps> = ({ genre, withCtx = true, moviesLimit = 10, setIsDisabled }) => {
 	const { data: result, isLoading } = useMovies({
 		genre,

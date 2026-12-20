@@ -4,6 +4,8 @@ import React, { Fragment, ReactNode } from 'react'
 import { IMovie } from '@/types/movie-types'
 import { checkQuality } from '@/utils'
 import Link from 'next/link'
+import { snapshotFromYts } from '@/features/movies/snapshot'
+import LibraryQuickActions from '../library/LibraryQuickActions'
 import CustomImage from '../CustomImage'
 import { CustomTooltip } from '../ui'
 import useMovieStyles from './movieSyles'
@@ -45,6 +47,7 @@ const Movie: React.FC<MovieProps> = ({
 	const REDIRECT_URL = `/movie/${movie.slug}?id=${movie.imdb_code}`
 
 	return (
+		<div className="rr-poster relative">
 		<ContentWrapper withContent={withContent} label={movie.title_long}>
 			<Link href={REDIRECT_URL} className="no-underline">
 				<Stack className={'cursor-pointer relative'}>
@@ -83,7 +86,7 @@ const Movie: React.FC<MovieProps> = ({
 									{movie.year}
 								</Text>
 								<Text color="dimmed" fw={600} fz="xs">
-									{movie.runtime >= 0 ? movie.runtime : '120'} Min
+									{movie.runtime > 0 ? `${movie.runtime} min` : ''}
 								</Text>
 								{!withMinimalContent && (
 									<Badge ml="auto" classNames={{ root }} pos="static">
@@ -127,6 +130,8 @@ const Movie: React.FC<MovieProps> = ({
 				</Stack>
 			</Link>
 		</ContentWrapper>
+		{!isSuggestionList && <LibraryQuickActions movie={snapshotFromYts(movie)} />}
+		</div>
 	)
 }
 

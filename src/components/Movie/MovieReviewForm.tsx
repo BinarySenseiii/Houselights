@@ -1,123 +1,117 @@
-import {
-	Button,
-	SimpleGrid,
-	Stack,
-	Text,
-	TextInput,
-	Textarea,
-	Title,
-} from '@mantine/core'
-import { useEffect, useMemo, useState } from 'react'
-
-import { ReviewSchema, ReviewSchemaType } from '@/schemas'
-import { auth, db, isFirebaseConfigured } from '@/services/firebase'
-import { useForm, zodResolver } from '@mantine/form'
-import { addDoc, collection } from 'firebase/firestore'
-import { useRouter } from 'next/router'
-import { useAuthState } from 'react-firebase-hooks/auth'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { initialsOf } from '@/features/profile/types'
+import { REVIEW_MAX, Review, deleteReview, saveReview, validateReview } from '@/features/reviews/firestore'
+import { useMovieReviews } from '@/features/reviews/useMovieReviews'
+import { Avatar, Button, Checkbox, Group, Paper, Stack, Text, Textarea, Title } from '@mantine/core'
+import React, { useEffect, useState } from 'react'
 import { toast } from 'react-hot-toast'
 
-const MovieReviewForm = () => {
-	const [isLoading, setIsLoading] = useState(false)
-	const [user] = useAuthState(auth)
-	const { query, reload } = useRouter()
+const MovieReviewForm = ({ movieId }: { movieId: string }) => {
+	const { user, profile, signIn } = useAuth()
+	const { reviews } = useMovieReviews(movieId)
+	const mine: Review | undefined = user ? reviews.find(r => r.uid === user.uid) : undefined
 
-	const initialValues = useMemo<ReviewSchemaType>(
-		() => ({
-			name: user?.displayName ?? '',
-			email: user?.email ?? '',
-			review: '',
-		}),
-		[user?.displayName, user?.email],
-	)
-
-	const form = useForm<ReviewSchemaType>({
-		validate: zodResolver(ReviewSchema),
-		initialValues,
-	})
+	const [body, setBody] = useState('')
+	const [hasSpoilers, setHasSpoilers] = useState(false)
+	const [error, setError] = useState<string | null>(null)
+	const [saving, setSaving] = useState(false)
 
 	useEffect(() => {
-		form.setValues(initialValues)
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [initialValues])
+		setBody(mine?.body ?? '')
+		setHasSpoilers(mine?.hasSpoilers ?? false)
+	}, [mine?.body, mine?.hasSpoilers])
 
-	const onSubmitHandle = async (values: ReviewSchemaType) => {
-		setIsLoading(true)
+	if (!user) {
+		return (
+			<Paper p="lg" radius="md" bg="dark.6" my={{ base: 'sm', md: 'xl' }}>
+				<Group position="apart">
+					<Stack spacing={2}>
+						<Title order={4}>Share your review</Title>
+						<Text size="sm" color="dimmed">
+							Sign in to write a review. It appears here under your name.
+						</Text>
+					</Stack>
+					<Button onClick={signIn}>Sign in to review</Button>
+				</Group>
+			</Paper>
+		)
+	}
+
+	const onSubmit = async (event: React.FormEvent) => {
+		event.preventDefault()
+		const problem = validateReview(body)
+		setError(problem)
+		if (problem) return
+		setSaving(true)
 		try {
-			await addDoc(collection(db, `${query.id}`), {
-				name: values.name,
-				email: values.email,
-				content: values.review,
-				avatar: user?.photoURL ?? '',
-				created_at: Date.now(),
-			})
-
-			form.setValues(initialValues)
-			toast.success('Review submitted successfully')
-			reload()
-		} catch (error: any) {
-			toast.error(error.message)
+			await saveReview(user, profile, movieId, { body, hasSpoilers }, mine)
+			toast.success(mine ? 'Review updated' : 'Review posted')
+		} catch (err) {
+			console.error(err)
+			toast.error('Could not save your review. Try again.')
 		} finally {
-			setIsLoading(false)
+			setSaving(false)
 		}
 	}
 
+	const onDelete = async () => {
+		setSaving(true)
+		try {
+			await deleteReview(movieId, user.uid)
+			toast.success('Review deleted')
+		} catch {
+			toast.error('Could not delete your review. Try again.')
+		} finally {
+			setSaving(false)
+		}
+	}
+
+	const name = profile?.displayName || user.displayName || 'You'
+
 	return (
-		<Stack my={{ base: 'sm', md: 'xl' }}>
-			<Stack spacing="xs">
-				<Title order={2}>Share Your Review </Title>
-				<Text color="gray" fz="sm">
-					We value your opinion! Help other viewers by sharing your thoughts
-					about the movie. Your review will be appreciated.
-				</Text>
-			</Stack>
-
-			<form onSubmit={form.onSubmit(onSubmitHandle)} className="space-y-6">
-				<SimpleGrid cols={2} className="flex flex-col md:grid">
-					<TextInput
-						label="Name"
-						withAsterisk
-						size="md"
-						disabled={!!user?.displayName || !user}
-						classNames={{ label: 'mb-2' }}
-						{...form.getInputProps('name')}
-					/>
-					<TextInput
-						label="Email"
-						withAsterisk
-						size="md"
-						disabled={!!user?.email || !user}
-						classNames={{ label: 'mb-2' }}
-						{...form.getInputProps('email')}
-					/>
-				</SimpleGrid>
-
+		<Paper component="form" onSubmit={onSubmit} p="lg" radius="md" bg="dark.6" my={{ base: 'sm', md: 'xl' }}>
+			<Stack spacing="md">
+				<Group spacing="sm">
+					<Avatar src={profile?.photoURL || user.photoURL} radius="xl" size={36} imageProps={{ referrerPolicy: 'no-referrer' }}>
+						{initialsOf(name)}
+					</Avatar>
+					<Stack spacing={0}>
+						<Title order={4}>{mine ? 'Your review' : 'Share your review'}</Title>
+						<Text size="xs" color="dimmed">
+							Posting as {name}
+						</Text>
+					</Stack>
+				</Group>
 				<Textarea
-					label="Your review"
-					withAsterisk
-					size="md"
-					aria-label="Review Input"
-					classNames={{ label: 'mb-2' }}
-					disabled={!user}
-					{...form.getInputProps('review')}
+					aria-label="Your review"
+					placeholder="What worked, what didn’t, who should watch it?"
+					autosize
+					minRows={3}
+					maxRows={10}
+					maxLength={REVIEW_MAX}
+					value={body}
+					onChange={e => setBody(e.currentTarget.value)}
+					error={error}
 				/>
-				<Button
-					type={!user ? 'button' : 'submit'}
-					size="md"
-					onClick={() => {
-						if (!isFirebaseConfigured) {
-							toast.error('Reviews are not available yet: Firebase is not configured.')
-						} else if (!user) {
-							toast.error('Please sign in first')
-						}
-					}}
-					loading={isLoading}
-					loaderPosition="center"
-				>
-					Submit
-				</Button>
-			</form>
-		</Stack>
+				<Group position="apart">
+					<Checkbox
+						label="Contains spoilers"
+						checked={hasSpoilers}
+						onChange={e => setHasSpoilers(e.currentTarget.checked)}
+					/>
+					<Group spacing="xs">
+						{mine && (
+							<Button variant="subtle" color="gray" onClick={onDelete} disabled={saving}>
+								Delete
+							</Button>
+						)}
+						<Button type="submit" loading={saving} loaderPosition="center">
+							{mine ? 'Update review' : 'Post review'}
+						</Button>
+					</Group>
+				</Group>
+			</Stack>
+		</Paper>
 	)
 }
 

@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { useRouter } from 'next/router'
 import React from 'react'
 import { useStyles } from './Navigation.styled'
@@ -11,23 +12,17 @@ type NavLinkProps = {
 const NavLink: React.FC<NavLinkProps> = ({ link, label, onClose }) => {
 	const router = useRouter()
 	const { classes, cx } = useStyles()
-
-	const routeNavigateHandle = (evt: React.MouseEvent<HTMLAnchorElement>, route: string) => {
-		evt.preventDefault()
-		router.push(route)
-		onClose()
-	}
+	const active = router.pathname === link
 
 	return (
-		<a
+		<Link
 			href={link}
-			onClick={e => routeNavigateHandle(e, link)}
-			className={cx(classes.link, {
-				[classes.linkActive]: router.pathname === link,
-			})}
+			onClick={onClose}
+			className={cx(classes.link, { [classes.linkActive]: active })}
+			aria-current={active ? 'page' : undefined}
 		>
 			{label}
-		</a>
+		</Link>
 	)
 }
 export default NavLink

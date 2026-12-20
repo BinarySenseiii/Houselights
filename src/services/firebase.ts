@@ -29,10 +29,7 @@ const auth = getAuth(app)
 const db = getFirestore(app)
 
 const authProvider = new GoogleAuthProvider()
-authProvider.setCustomParameters({
-	prompt: 'consent',
-	access_type: 'offline',
-	response_type: 'code',
-})
+// Let people pick an account; no offline access or forced consent screen is needed.
+authProvider.setCustomParameters({ prompt: 'select_account' })
 
 export { auth, db, authProvider }

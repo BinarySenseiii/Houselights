@@ -249,11 +249,36 @@ export type queryArgs = {
 	isTmdbMovie: boolean
 }
 
-export interface FReview {
-	avatar: string
-	email: string
-	id: string
-	name: string
-	content: string
-	created_at: string
+export interface ITmdbMovieDetails {
+	id: number
+	imdb_id: string | null
+	title: string
+	overview: string
+	release_date: string
+	runtime: number | null
+	poster_path: string | null
+	backdrop_path: string | null
+	vote_average: number
+	vote_count: number
+	original_language: string
+	genres: { id: number; name: string }[]
+	tagline?: string
+}
+
+export interface ITmdbListItem {
+	id: number
+	title: string
+	release_date?: string
+	poster_path: string | null
+	backdrop_path: string | null
+	vote_average: number
+	original_language: string
+	genre_ids: number[]
+}
+
+export interface ITmdbList {
+	page: number
+	results: ITmdbListItem[]
+	total_pages: number
+	total_results: number
 }

@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import ms from 'ms'
 import { TMDB_MOVIE_CACHE_KEY } from '../query-keys'
 import { tmdbRequest } from '../request'
+import { isImdbId } from '@/features/movies/snapshot'
 
 const useTmdbMovie = (imdbCode: string) =>
 	useQuery({
 		queryKey: [TMDB_MOVIE_CACHE_KEY, { imdbCode }],
 		queryFn: () => tmdbRequest.getMovieDetails(imdbCode),
 		staleTime: ms('5s'),
+		enabled: isImdbId(imdbCode),
 		select: data => data.movie_results,
 	})
 

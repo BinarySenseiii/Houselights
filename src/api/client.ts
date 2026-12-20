@@ -1,13 +1,22 @@
-import { requestActions, request } from '@/services/api-client'
+import { request, requestActions } from '@/services/api-client'
 import { AxiosRequestConfig } from 'axios'
+import getConfig from 'next/config'
 
 export const getYtsData = <T>(endpoint: string, config: AxiosRequestConfig = {}) =>
 	requestActions.get<T>(request.yts, endpoint, config)
 
+/** The key is only added during server rendering; browsers go through /api/tmdb, which adds it. */
+const serverTmdbParams = () => {
+	if (typeof window !== 'undefined') return {}
+	const key: string | undefined = getConfig()?.serverRuntimeConfig?.tmdbKey
+	return key ? { api_key: key } : {}
+}
+
 export const getTmdbData = <T>(endpoint: string, config: AxiosRequestConfig = {}) =>
 	requestActions.get<T>(request.tmdb, endpoint, {
+		...config,
 		params: {
-			api_key: process.env.NEXT_PUBLIC_API_KEY,
+			...serverTmdbParams(),
 			...config.params,
 		},
 	})

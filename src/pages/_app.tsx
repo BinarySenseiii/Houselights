@@ -4,6 +4,8 @@ import { AppProps } from 'next/app'
 
 import { ReactElement, ReactNode } from 'react'
 
+import { AuthProvider } from '@/features/auth/AuthProvider'
+import { LibraryProvider } from '@/features/library/LibraryProvider'
 import { BaseLayout } from '@/layout'
 import MantineThemeProvider from '@/providers/Mantine/ThemeProvider'
 import QueryWrapper from '@/providers/ReactQuery/QueryWrapper'
@@ -19,13 +21,14 @@ type AppPropsWithLayout = AppProps & {
 export default function App(props: AppPropsWithLayout) {
 	const { Component, pageProps } = props
 
-	const getLayout =
-		Component.getLayout ?? (page => <BaseLayout>{page}</BaseLayout>)
+	const getLayout = Component.getLayout ?? (page => <BaseLayout>{page}</BaseLayout>)
 
 	return (
 		<QueryWrapper dehydratedState={pageProps.dehydratedState}>
 			<MantineThemeProvider>
-				{getLayout(<Component {...pageProps} />)}
+				<AuthProvider>
+					<LibraryProvider>{getLayout(<Component {...pageProps} />)}</LibraryProvider>
+				</AuthProvider>
 			</MantineThemeProvider>
 		</QueryWrapper>
 	)

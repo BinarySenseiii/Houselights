@@ -3,13 +3,14 @@ import { useCredits, useImages, useMovieSuggestions } from '@/api/hooks'
 import { IMovie, ITmdbMovie } from '@/types/movie-types'
 import { Badge, Box, Grid, Group, Rating, Spoiler, Stack, Text, Title } from '@mantine/core'
 import React, { useMemo } from 'react'
-import { AiOutlineMessage } from 'react-icons/ai'
 import MovieCast from './MovieCast'
 import MovieReviewForm from './MovieReviewForm'
 import MovieReviews from './MovieReviews'
 import MovieSuggestions from './MovieSuggestions'
 import MovieTabs from './MovieTabs'
 import MovieTorrents from './MovieTorrents'
+import LibraryActions from '../library/LibraryActions'
+import { snapshotFromYts, withTmdbBackdrop } from '@/features/movies/snapshot'
 
 interface MovieRightContentProps {
 	isTmdbMovie: boolean
@@ -50,8 +51,6 @@ const MovieRightContent: React.FC<MovieRightContentProps> = ({ isTmdbMovie, tMov
 									<Group spacing="xs">
 										<Rating value={(ytsMovie.rating / 10) * 5} readOnly fractions={2} />
 										<Text>{ytsMovie.rating} / 10</Text>
-										<AiOutlineMessage />
-										<Text>5</Text>
 									</Group>
 
 									<Group spacing="xs">
@@ -60,16 +59,20 @@ const MovieRightContent: React.FC<MovieRightContentProps> = ({ isTmdbMovie, tMov
 											{isTmdbMovie ? tmdbMovie?.release_date : ytsMovie.year}
 										</Text>
 
-										<Text fz="md">
-											<Text component="strong">Runtime: </Text>
-											{ytsMovie.runtime === 0 ? '120' : ytsMovie.runtime} Mins
-										</Text>
+										{ytsMovie.runtime > 0 && (
+											<Text fz="md">
+												<Text component="strong">Runtime: </Text>
+												{ytsMovie.runtime} min
+											</Text>
+										)}
 										<Text fz="md">
 											<Text component="strong">Language: </Text>
 											{isTmdbMovie ? tmdbMovie?.original_language : ytsMovie.language}
 										</Text>
 									</Group>
 								</Stack>
+
+								<LibraryActions movie={withTmdbBackdrop(snapshotFromYts(ytsMovie), tmdbMovie?.backdrop_path)} />
 
 								<MovieTorrents isTitle torrents={ytsMovie.torrents} imdb_code={ytsMovie.imdb_code} />
 							</Stack>
@@ -115,7 +118,7 @@ const MovieRightContent: React.FC<MovieRightContentProps> = ({ isTmdbMovie, tMov
 						<MovieSuggestions isLoading={suggestion.isLoading} movies={suggestion.data} />
 					</Box>
 
-					<MovieReviewForm />
+					<MovieReviewForm movieId={imdbCode} />
 					<MovieReviews queryArgs={queryArgs} imdbCode={imdbCode} />
 				</Stack>
 			)}

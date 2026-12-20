@@ -21,7 +21,7 @@ const CustomImage: React.FC<CustomImageProps> = ({
 	isThumbnail = false,
 	aspect,
 }) => {
-	const [imgSrc, setImgSrc] = useState<string | StaticImageData>(posterSrc)
+	const [imgSrc, setImgSrc] = useState<string | StaticImageData>(posterSrc || noPoster)
 
 	return (
 		<AspectRatio
@@ -31,7 +31,7 @@ const CustomImage: React.FC<CustomImageProps> = ({
 			<Image
 				fill
 				src={imgSrc}
-				alt={`${title} not found`}
+				alt={title ? `${title} poster` : 'Poster'}
 				quality={60}
 				placeholder="blur"
 				blurDataURL={PLACEHOLDER_URL}

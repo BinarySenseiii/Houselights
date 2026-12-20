@@ -1,126 +1,141 @@
 import { getReviewImage } from '@/api/config'
 import { useReviews } from '@/api/hooks'
-import { FReview, queryArgs } from '@/types/movie-types'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { initialsOf } from '@/features/profile/types'
+import { useMovieReviews } from '@/features/reviews/useMovieReviews'
+import { queryArgs } from '@/types/movie-types'
 import { convertToReadableDate } from '@/utils'
-import { Anchor, Box, Group, ScrollArea, Spoiler, Stack, Text, Title } from '@mantine/core'
-import Image from 'next/image'
-import { useEffect, useState } from 'react'
+import { Anchor, Avatar, Badge, Box, Group, ScrollArea, Spoiler, Stack, Text, Title, UnstyledButton } from '@mantine/core'
+import Link from 'next/link'
+import React, { useState } from 'react'
 import { BiLinkExternal } from 'react-icons/bi'
-import { PLACEHOLDER_URL } from '../CustomImage'
-import { NOT_FOUND_URL } from './MovieCast'
-import { collection, getDocs } from 'firebase/firestore'
-import { db, isFirebaseConfigured } from '@/services/firebase'
-import { useRouter } from 'next/router'
 
-const Review = ({
-	name,
-	avatar,
-	created_at,
-	content,
-	isRelativeAvatarPath,
-}: {
+interface ReviewItemProps {
 	name: string
 	avatar: string
-	created_at: string
+	date: string | number | null
 	content: string
-	isRelativeAvatarPath?: boolean
-}) => {
-	return (
-		<Box mb="lg">
-			<Group>
-				<CustomImage
-					imageUrl={isRelativeAvatarPath ? avatar : getReviewImage(avatar)}
-					name={name}
-				/>
+	source: 'community' | 'tmdb'
+	username?: string | null
+	isMine?: boolean
+	hasSpoilers?: boolean
+}
 
-				<Stack spacing={0}>
-					<Text lineClamp={1}>{name}</Text>
-					<Text fz="xs" color="gray">
-						{convertToReadableDate(created_at)}
-					</Text>
+const SpoilerShield = ({ children }: { children: React.ReactNode }) => {
+	const [revealed, setRevealed] = useState(false)
+	if (revealed) return <>{children}</>
+	return (
+		<UnstyledButton
+			onClick={() => setRevealed(true)}
+			className="relative block w-full text-left rounded-md overflow-hidden mt-2"
+			aria-label="This review contains spoilers. Show it"
+		>
+			<div style={{ filter: 'blur(6px)', userSelect: 'none' }} aria-hidden>
+				{children}
+			</div>
+			<Text size="sm" fw={600} className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(21,22,26,0.55)' }}>
+				Contains spoilers. Show review
+			</Text>
+		</UnstyledButton>
+	)
+}
+
+const ReviewItem = ({ name, avatar, date, content, source, username, isMine, hasSpoilers }: ReviewItemProps) => {
+	const body = (
+		<Spoiler maxHeight={96} showLabel="Show more" hideLabel="Show less" classNames={{ control: 'text-sm mt-2' }}>
+			<Text mt="xs" className="text-sm leading-6 md:text-[15px] whitespace-pre-line">
+				{content}
+			</Text>
+		</Spoiler>
+	)
+	return (
+		<Box py="md" sx={{ borderBottom: '1px solid var(--rr-line)' }}>
+			<Group spacing="sm" noWrap>
+				<Avatar src={avatar || undefined} radius="xl" size={40} imageProps={{ referrerPolicy: 'no-referrer' }}>
+					{initialsOf(name)}
+				</Avatar>
+				<Stack spacing={0} className="min-w-0">
+					<Group spacing={8}>
+						{username ? (
+							<Link href={`/u/${username}`} className="no-underline">
+								<Text fw={600} lineClamp={1} className="hover:underline">
+									{name}
+								</Text>
+							</Link>
+						) : (
+							<Text fw={600} lineClamp={1}>
+								{name}
+							</Text>
+						)}
+						{isMine && (
+							<Badge size="xs" variant="outline" color="gray">
+								You
+							</Badge>
+						)}
+						{source === 'tmdb' && (
+							<Badge size="xs" variant="outline" color="gray">
+								TMDB
+							</Badge>
+						)}
+					</Group>
+					{date && (
+						<Text fz="xs" color="dimmed">
+							{convertToReadableDate(date as string)}
+						</Text>
+					)}
 				</Stack>
 			</Group>
-			<Spoiler
-				maxHeight={75}
-				showLabel="Show more"
-				hideLabel="Hide"
-				classNames={{ control: 'text-sm mt-3' }}
-			>
-				<Text mt="xs" className="text-sm leading-5 md:text-base">
-					{content}
-				</Text>
-			</Spoiler>
+			{hasSpoilers ? <SpoilerShield>{body}</SpoilerShield> : body}
 		</Box>
 	)
 }
 
 const MovieReviews = ({ queryArgs, imdbCode }: { queryArgs: queryArgs; imdbCode: string }) => {
-	const reviews = useReviews(queryArgs)
-	const [reviewsData, setReviewsData] = useState<FReview[]>([])
-	const { query } = useRouter()
-
-	useEffect(() => {
-		if (!isFirebaseConfigured || !query.id) return
-
-		const fetchData = async () => {
-			try {
-				const reviewsCollection = collection(db, `${query.id}`)
-				const snapshot = await getDocs(reviewsCollection)
-				const data = snapshot.docs.map(doc => ({
-					id: doc.id,
-					...doc.data(),
-				}))
-				setReviewsData(data as FReview[])
-			} catch (error) {
-				console.error('Error fetching data from Firestore:', error)
-			}
-		}
-
-		fetchData()
-	}, [query.id])
+	const tmdb = useReviews(queryArgs)
+	const { reviews } = useMovieReviews(imdbCode)
+	const { user } = useAuth()
+	const total = reviews.length + (tmdb.data?.length ?? 0)
 
 	return (
-		<Stack mb="xl" spacing={'xs'}>
-			<Title order={3} mb="xs">
-				Reviews
-			</Title>
+		<Stack mb="xl" spacing={0}>
+			<Group spacing="xs" align="baseline" mb="xs">
+				<Title order={3}>Reviews</Title>
+				{total > 0 && <Text color="dimmed">{total}</Text>}
+			</Group>
 
-			{(reviews.data && reviews.data?.length > 0) || (reviewsData && reviewsData.length > 0) ? (
-				<ScrollArea.Autosize mah={450} offsetScrollbars>
-					{reviewsData &&
-						reviewsData.length > 0 &&
-						reviewsData.map(review => (
-							<Review
-								key={review.id}
-								name={review.name}
-								created_at={review.created_at}
-								avatar={review.avatar}
-								content={review.content}
-								isRelativeAvatarPath
-							/>
-						))}
-
-					{reviews.data?.map(review => (
-						<Review
+			{total > 0 ? (
+				<ScrollArea.Autosize mah={560} offsetScrollbars>
+					{reviews.map(review => (
+						<ReviewItem
+							key={review.id}
+							name={review.displayName}
+							username={review.username}
+							avatar={review.photoURL}
+							date={review.createdAt ? review.createdAt.toDate().toISOString() : null}
+							content={review.body}
+							source="community"
+							isMine={review.uid === user?.uid}
+							hasSpoilers={review.hasSpoilers}
+						/>
+					))}
+					{tmdb.data?.map(review => (
+						<ReviewItem
 							key={review.id}
 							name={review.author}
-							created_at={review.created_at}
-							avatar={review.author_details.avatar_path}
+							avatar={getReviewImage(review.author_details.avatar_path)}
+							date={review.created_at}
 							content={review.content}
+							source="tmdb"
 						/>
 					))}
 				</ScrollArea.Autosize>
 			) : (
-				<Stack>
-					<Text color="gray">No reviews for this movie yet. Be the first to write a review!</Text>
-					<Anchor
-						href={`https://www.imdb.com/title/${imdbCode}/reviews`}
-						target="_blank"
-						className="inline-block items-center gap-1"
-					>
+				<Stack spacing="xs">
+					<Text color="dimmed">No reviews for this movie yet.</Text>
+					<Anchor href={`https://www.imdb.com/title/${imdbCode}/reviews`} target="_blank" rel="noreferrer">
 						<Group spacing={4}>
 							<BiLinkExternal />
-							<span>Read Reviews on IMDB</span>
+							<span>Read reviews on IMDb</span>
 						</Group>
 					</Anchor>
 				</Stack>
@@ -130,23 +145,3 @@ const MovieReviews = ({ queryArgs, imdbCode }: { queryArgs: queryArgs; imdbCode:
 }
 
 export default MovieReviews
-
-const CustomImage = ({ imageUrl, name }: { imageUrl: string; name: string }) => {
-	const [imgSrc, setImgSrc] = useState<string>(imageUrl)
-	const handleImageError = () => {
-		setImgSrc(NOT_FOUND_URL)
-	}
-	return (
-		<Image
-			src={imgSrc}
-			alt={`${name} not found`}
-			quality={60}
-			height={50}
-			width={50}
-			placeholder="blur"
-			blurDataURL={PLACEHOLDER_URL}
-			className="rounded-full object-cover"
-			onError={handleImageError}
-		/>
-	)
-}

@@ -1,0 +1,102 @@
+rules_version = '2';
+
+// ReelRiot Firestore security rules. Deploy by pasting into Firebase console > Firestore > Rules,
+// or with `firebase deploy --only firestore:rules`.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isUser(uid) { return signedIn() && request.auth.uid == uid; }
+    function profilePath(uid) { return /databases/$(database)/documents/profiles/$(uid); }
+    function libraryIsPublic(uid) {
+      return exists(profilePath(uid)) && get(profilePath(uid)).data.get('isPrivate', false) == false;
+    }
+    function isImdbId(id) { return id.matches('^tt[0-9]{5,10}$'); }
+    function validStatus(s) { return s == null || s in ['want', 'watching', 'watched', 'rewatch']; }
+    function optionalString(v, max) { return v == null || (v is string && v.size() <= max); }
+
+    // Private account data: only its owner.
+    match /users/{uid} {
+      allow read, write: if isUser(uid);
+
+      // One document per listed movie. The id is the IMDb id, so duplicates are impossible.
+      match /library/{movieId} {
+        allow read: if isUser(uid) || libraryIsPublic(uid);
+        allow delete: if isUser(uid);
+        allow create, update: if isUser(uid)
+          && isImdbId(movieId)
+          && request.resource.data.movieId == movieId
+          && validStatus(request.resource.data.status)
+          && request.resource.data.favorite is bool
+          && (request.resource.data.status != null || request.resource.data.favorite == true)
+          && request.resource.data.title is string && request.resource.data.title.size() <= 300
+          && request.resource.data.genres is list && request.resource.data.genres.size() <= 8
+          && (request.resource.data.userRating == null
+              || (request.resource.data.userRating is int && request.resource.data.userRating >= 1 && request.resource.data.userRating <= 10));
+      }
+
+      // Recently viewed movies: private.
+      match /views/{movieId} {
+        allow read, delete: if isUser(uid);
+        allow create, update: if isUser(uid) && isImdbId(movieId) && request.resource.data.movieId == movieId;
+      }
+    }
+
+    // Public profile. Counts and XP will be server-owned in later phases.
+    match /profiles/{uid} {
+      allow read: if true;
+      allow create: if isUser(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.username == null
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 50
+        && request.resource.data.isPrivate == false;
+      allow update: if isUser(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['displayName', 'photoURL', 'bio', 'favoriteGenres', 'isPrivate', 'username', 'updatedAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 50
+        && optionalString(request.resource.data.bio, 160)
+        && request.resource.data.favoriteGenres is list && request.resource.data.favoriteGenres.size() <= 6
+        && request.resource.data.isPrivate is bool
+        // A username change is only valid if this same write claims usernames/{name} for this user.
+        && (request.resource.data.username == resource.data.username
+            || (request.resource.data.username is string
+                && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid));
+    }
+
+    // usernames/{name} -> { uid }: keeps usernames unique.
+    match /usernames/{name} {
+      allow read: if true;
+      allow create: if signedIn()
+        && name.matches('^[a-z0-9_]{3,20}$')
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(profilePath(request.auth.uid)).data.username == name;
+      allow delete: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && getAfter(profilePath(request.auth.uid)).data.username != name;
+    }
+
+    // reviews/{movieId}_{uid}: one review per person per movie. No email is stored.
+    match /reviews/{reviewId} {
+      function validReview(data) {
+        return isImdbId(data.movieId)
+          && reviewId == data.movieId + '_' + request.auth.uid
+          && data.uid == request.auth.uid
+          && data.body is string && data.body.size() >= 10 && data.body.size() <= 4000
+          && data.hasSpoilers is bool
+          && data.displayName is string && data.displayName.size() <= 50
+          && (data.rating == null || (data.rating is int && data.rating >= 1 && data.rating <= 10))
+          && data.keys().hasOnly(['movieId', 'uid', 'displayName', 'photoURL', 'username', 'body', 'rating', 'hasSpoilers', 'createdAt', 'updatedAt']);
+      }
+      allow read: if true;
+      allow create: if signedIn() && validReview(request.resource.data);
+      allow update: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && validReview(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+  }
+}

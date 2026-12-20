@@ -16,7 +16,8 @@ const useMovie = (imdbCode: string) =>
 		queryKey: [YTS_MOVIE_CACHE_KEY, { imdbCode }],
 		queryFn: () => ytsRequest.getMovie<IMovieResponse>(imdbCode),
 		staleTime: ms('5s'),
-		select: data => data.data.movie,
+		// YTS answers unknown IMDb ids with an empty movie whose id is 0.
+		select: data => (data?.data?.movie?.id ? data.data.movie : undefined),
 	})
 
 export default useMovie
