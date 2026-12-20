@@ -1,7 +1,6 @@
 /** @type {import('next').NextConfig} */
 
 const nextConfig = {
-	reactStrictMode: true,
 	swcMinify: true,
 	reactStrictMode: false,
 	images: {
@@ -9,6 +8,18 @@ const nextConfig = {
 			{
 				protocol: 'https',
 				hostname: 'yts.mx',
+			},
+			{
+				protocol: 'https',
+				hostname: 'yts.pw',
+			},
+			{
+				protocol: 'https',
+				hostname: '**.yts.pw',
+			},
+			{
+				protocol: 'https',
+				hostname: 'image.tmdb.org',
 			},
 
 			{

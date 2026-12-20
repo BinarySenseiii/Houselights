@@ -1,6 +1,8 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios'
 
-const YTS_API_BASEURL = 'https://yts.mx/api/v2'
+// YTS moved its API off yts.mx. Docs: https://yts.pw/api
+// Override with NEXT_PUBLIC_YTS_API_URL if the mirror changes again.
+const YTS_API_BASEURL = process.env.NEXT_PUBLIC_YTS_API_URL || 'https://movies-api.accel.li/api/v2'
 const TMDB_API_BASEURL = 'https://api.themoviedb.org/3'
 
 const responseBody = <T>(response: AxiosResponse<T>) => response.data

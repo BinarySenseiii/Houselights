@@ -1,4 +1,4 @@
-import { auth, authProvider } from '@/services/firebase'
+import { auth, authProvider, isFirebaseConfigured } from '@/services/firebase'
 import { Avatar, Button, Loader, Menu, Stack, Text, rem } from '@mantine/core'
 import React, { useEffect } from 'react'
 import { useAuthState } from 'react-firebase-hooks/auth'
@@ -17,6 +17,10 @@ const AuthBtn = ({ ...props }) => {
 	}, [error])
 
 	const onSignInHandle = async () => {
+		if (!isFirebaseConfigured) {
+			toast.error('Sign-in is not available yet: Firebase is not configured.')
+			return
+		}
 		try {
 			await signInWithPopup(auth, authProvider)
 			toast.success('Successfully logged in.')
@@ -33,8 +37,6 @@ const AuthBtn = ({ ...props }) => {
 			toast.error('Error while logging out. Please try again.')
 		}
 	}
-
-	console.log(value?.photoURL)
 
 	return loading ? (
 		<Loader variant="oval" size="sm" />

@@ -10,7 +10,7 @@ import {
 import { useEffect, useMemo, useState } from 'react'
 
 import { ReviewSchema, ReviewSchemaType } from '@/schemas'
-import { auth, db } from '@/services/firebase'
+import { auth, db, isFirebaseConfigured } from '@/services/firebase'
 import { useForm, zodResolver } from '@mantine/form'
 import { addDoc, collection } from 'firebase/firestore'
 import { useRouter } from 'next/router'
@@ -105,7 +105,9 @@ const MovieReviewForm = () => {
 					type={!user ? 'button' : 'submit'}
 					size="md"
 					onClick={() => {
-						if (!user) {
+						if (!isFirebaseConfigured) {
+							toast.error('Reviews are not available yet: Firebase is not configured.')
+						} else if (!user) {
 							toast.error('Please sign in first')
 						}
 					}}

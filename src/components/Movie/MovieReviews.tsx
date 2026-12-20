@@ -9,7 +9,7 @@ import { BiLinkExternal } from 'react-icons/bi'
 import { PLACEHOLDER_URL } from '../CustomImage'
 import { NOT_FOUND_URL } from './MovieCast'
 import { collection, getDocs } from 'firebase/firestore'
-import { db } from '@/services/firebase'
+import { db, isFirebaseConfigured } from '@/services/firebase'
 import { useRouter } from 'next/router'
 
 const Review = ({
@@ -57,10 +57,11 @@ const Review = ({
 const MovieReviews = ({ queryArgs, imdbCode }: { queryArgs: queryArgs; imdbCode: string }) => {
 	const reviews = useReviews(queryArgs)
 	const [reviewsData, setReviewsData] = useState<FReview[]>([])
-	console.log('reviewsData::: ', reviewsData)
 	const { query } = useRouter()
 
 	useEffect(() => {
+		if (!isFirebaseConfigured || !query.id) return
+
 		const fetchData = async () => {
 			try {
 				const reviewsCollection = collection(db, `${query.id}`)
