@@ -48,6 +48,8 @@ const MantineThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
 						'--rr-muted': tokens.muted,
 						'--rr-red': tokens.red,
 						'--rr-amber': tokens.amber,
+						// One data hue for single-series charts; red and amber stay reserved for actions and ratings.
+						'--rr-chart': '#5B9BD5',
 					},
 					body: { backgroundColor: tokens.page, color: tokens.text },
 				}),

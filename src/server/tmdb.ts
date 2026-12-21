@@ -25,6 +25,8 @@ export const ALLOWED_TMDB_ROOTS = new Set([
 	'genre',
 	'person',
 	'collection',
+	'company',
+	'keyword',
 	'configuration',
 	'watch',
 ])

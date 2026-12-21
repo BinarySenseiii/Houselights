@@ -3,7 +3,7 @@ import { initialsOf } from '@/features/profile/types'
 import { Avatar, Button, Group, Loader, Menu, Stack, Text, UnstyledButton } from '@mantine/core'
 import Link from 'next/link'
 import React from 'react'
-import { BsBoxArrowRight, BsCollection, BsCollectionPlay, BsGear, BsGrid1X2, BsPersonCircle } from 'react-icons/bs'
+import { BsBarChart, BsBoxArrowRight, BsCollection, BsCollectionPlay, BsGear, BsGrid1X2, BsPersonCircle } from 'react-icons/bs'
 
 const UserMenu = ({ fullWidth = false }: { fullWidth?: boolean }) => {
 	const { user, profile, loading, signIn, signOut } = useAuth()
@@ -55,6 +55,9 @@ const UserMenu = ({ fullWidth = false }: { fullWidth?: boolean }) => {
 				</Menu.Item>
 				<Menu.Item component={Link} href="/collections" icon={<BsCollection size={14} />}>
 					Collections
+				</Menu.Item>
+				<Menu.Item component={Link} href="/stats" icon={<BsBarChart size={14} />}>
+					Stats
 				</Menu.Item>
 				<Menu.Item
 					component={Link}

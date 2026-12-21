@@ -1,6 +1,7 @@
 const menuLinks = [
 	{ link: '/', label: 'Home' },
 	{ link: '/browse', label: 'Browse' },
+	{ link: '/discover', label: 'Discover' },
 ]
 
 /** Shown only when signed in, so nothing in the menu leads to a sign-in wall. */

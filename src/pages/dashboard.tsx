@@ -1,6 +1,7 @@
 import { useTrendingMovies, useUpcomingMovies } from '@/api/hooks/useTmdbLists'
 import { getBackdropImage } from '@/api/config'
 import PosterCard from '@/components/library/PosterCard'
+import RecommendationShelves from '@/components/recommendations/RecommendationShelves'
 import TmdbShelfItems from '@/components/library/TmdbShelfItems'
 import Meta from '@/components/Seo'
 import { Container, EmptyState, Shelf, SignInPrompt, StatStrip } from '@/components/ui'
@@ -179,6 +180,8 @@ export default function DashboardPage() {
 							))}
 						</Shelf>
 					)}
+
+					{!libraryLoading && <RecommendationShelves entries={entries} />}
 
 					<Shelf title="Trending this week" loading={trending.isLoading} count={trending.data?.length}>
 						<TmdbShelfItems items={trending.data ?? []} />

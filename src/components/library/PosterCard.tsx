@@ -18,9 +18,19 @@ interface PosterCardProps {
 	showActions?: boolean
 	showStatus?: boolean
 	priority?: boolean
+	/** Poster only, for small thumbnails with their own caption beside them. */
+	hideMeta?: boolean
 }
 
-const PosterCard = ({ movie, href, caption, showActions = true, showStatus = true, priority }: PosterCardProps) => {
+const PosterCard = ({
+	movie,
+	href,
+	caption,
+	showActions = true,
+	showStatus = true,
+	priority,
+	hideMeta = false,
+}: PosterCardProps) => {
 	const { byId } = useLibrary()
 	const [src, setSrc] = useState(movie.poster || noPoster)
 	const entry = byId.get(movie.movieId)
@@ -54,15 +64,19 @@ const PosterCard = ({ movie, href, caption, showActions = true, showStatus = tru
 						)}
 					</div>
 				</AspectRatio>
-				<Text size="sm" fw={600} mt={8} lineClamp={1} title={movie.title}>
-					{movie.title}
-				</Text>
-				<Group position="apart" spacing={4} mt={2} noWrap>
-					<Text size="xs" color="dimmed" lineClamp={1}>
-						{caption ?? movie.year ?? ''}
-					</Text>
-					<RatingBadge value={movie.rating} size="xs" />
-				</Group>
+				{!hideMeta && (
+					<>
+						<Text size="sm" fw={600} mt={8} lineClamp={1} title={movie.title}>
+							{movie.title}
+						</Text>
+						<Group position="apart" spacing={4} mt={2} noWrap>
+							<Text size="xs" color="dimmed" lineClamp={1}>
+								{caption ?? movie.year ?? ''}
+							</Text>
+							<RatingBadge value={movie.rating} size="xs" />
+						</Group>
+					</>
+				)}
 			</Link>
 			{showActions && <LibraryQuickActions movie={movie} />}
 		</div>
