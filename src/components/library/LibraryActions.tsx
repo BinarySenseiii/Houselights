@@ -3,6 +3,7 @@ import { LIBRARY_STATUSES, LibraryStatus, STATUS_LABELS } from '@/features/libra
 import { MovieSnapshot } from '@/features/movies/snapshot'
 import { ActionIcon, Button, Group, Menu, Tooltip } from '@mantine/core'
 import React, { useState } from 'react'
+import SaveToCollection from '../collections/SaveToCollection'
 import { BsBookmarkPlus, BsCheck2, BsChevronDown, BsHeart, BsHeartFill, BsXLg } from 'react-icons/bs'
 
 /** The movie page's library controls: one status (want, watching, watched, rewatch) plus favourite. */
@@ -75,6 +76,7 @@ const LibraryActions = ({ movie }: { movie: MovieSnapshot }) => {
 					{entry?.favorite ? <BsHeartFill size={16} /> : <BsHeart size={16} />}
 				</ActionIcon>
 			</Tooltip>
+			<SaveToCollection movie={movie} />
 		</Group>
 	)
 }

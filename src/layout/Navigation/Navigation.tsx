@@ -9,6 +9,7 @@ import menuLinks, { signedInLinks } from '@/mock/menu-lnks'
 import { useRouter } from 'next/router'
 import Logo from '../Logo'
 import NavLink from './NavLink'
+import NotificationBell from './NotificationBell'
 import UserMenu from './UserMenu'
 
 const Navigation: React.FC = () => {
@@ -35,15 +36,17 @@ const Navigation: React.FC = () => {
 							<nav aria-label="Main" className="flex items-center gap-6">
 								{items}
 							</nav>
-							<UserMenu />
+							<Group spacing={10} noWrap>
+								<NotificationBell />
+								<UserMenu />
+							</Group>
 						</Group>
-						<Burger
-							opened={opened}
-							onClick={toggle}
-							className={classes.burger}
-							size="sm"
-							aria-label={opened ? 'Close menu' : 'Open menu'}
-						/>
+						<Box className={classes.burger}>
+							<Group spacing={6} noWrap>
+								<NotificationBell />
+								<Burger opened={opened} onClick={toggle} size="sm" aria-label={opened ? 'Close menu' : 'Open menu'} />
+							</Group>
+						</Box>
 					</Box>
 				</Container>
 			</Header>

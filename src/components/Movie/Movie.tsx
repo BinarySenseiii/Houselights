@@ -72,7 +72,7 @@ const Movie: React.FC<MovieProps> = ({
 					)}
 					{withContent && (
 						<Stack className="gap-2 sm:gap-3">
-							<Title lineClamp={1} className="text-sm sm:text-base">
+							<Title order={3} lineClamp={1} className="text-sm sm:text-base">
 								{movie.title}
 							</Title>
 							<Group className="hidden sm:flex">

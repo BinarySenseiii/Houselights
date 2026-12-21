@@ -1,9 +1,10 @@
 import { NOT_FOUND_TEXT } from '@/api/config'
 import { useCredits, useImages, useMovieSuggestions } from '@/api/hooks'
 import { IMovie, ITmdbMovie } from '@/types/movie-types'
-import { Badge, Box, Grid, Group, Rating, Spoiler, Stack, Text, Title } from '@mantine/core'
+import { Badge, Box, Grid, Group, Spoiler, Stack, Text, Title } from '@mantine/core'
 import React, { useMemo } from 'react'
 import MovieCast from './MovieCast'
+import MovieRatings from './MovieRatings'
 import MovieReviewForm from './MovieReviewForm'
 import MovieReviews from './MovieReviews'
 import MovieSuggestions from './MovieSuggestions'
@@ -47,11 +48,8 @@ const MovieRightContent: React.FC<MovieRightContentProps> = ({ isTmdbMovie, tMov
 									))}
 								</Group>
 
-								<Stack spacing="xs">
-									<Group spacing="xs">
-										<Rating value={(ytsMovie.rating / 10) * 5} readOnly fractions={2} />
-										<Text>{ytsMovie.rating} / 10</Text>
-									</Group>
+								<Stack spacing="md">
+									<MovieRatings movieId={imdbCode} imdb={ytsMovie.rating} tmdb={tmdbMovie?.vote_average} />
 
 									<Group spacing="xs">
 										<Text fz="md">
@@ -118,7 +116,7 @@ const MovieRightContent: React.FC<MovieRightContentProps> = ({ isTmdbMovie, tMov
 						<MovieSuggestions isLoading={suggestion.isLoading} movies={suggestion.data} />
 					</Box>
 
-					<MovieReviewForm movieId={imdbCode} />
+					<MovieReviewForm movieId={imdbCode} title={ytsMovie.title_english || ytsMovie.title} />
 					<MovieReviews queryArgs={queryArgs} imdbCode={imdbCode} />
 				</Stack>
 			)}

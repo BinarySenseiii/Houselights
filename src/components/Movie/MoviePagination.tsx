@@ -34,7 +34,7 @@ const MoviePagination: React.FC<MoviePaginationProps> = ({
 				<Stack align="center" mt={withCount ? 'xl' : 'xs'}>
 					{withCount &&
 						(movieCount !== undefined && movieCount > 0 ? (
-							<Title align="center" fz="lg">
+							<Title order={2} align="center" fz="lg">
 								{movieCount} Movies Found
 							</Title>
 						) : (

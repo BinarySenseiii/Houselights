@@ -1,7 +1,9 @@
+import CollectionCard from '@/components/collections/CollectionCard'
 import PosterCard from '@/components/library/PosterCard'
 import Meta from '@/components/Seo'
 import { Container, EmptyState, Shelf, StatStrip } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
+import { usePublicCollections } from '@/features/collections/hooks'
 import { useLibrary } from '@/features/library/LibraryProvider'
 import { computeStats, entriesForShelf, formatHours, sortEntries } from '@/features/library/stats'
 import { initialsOf } from '@/features/profile/types'
@@ -41,6 +43,7 @@ export default function ProfilePage() {
 	)
 	const watchlist = useMemo(() => sortEntries(entriesForShelf(entries, 'want'), 'recent'), [entries])
 	const banner = useSharpBackdrop(favorites[0] ?? watched[0])
+	const publicCollections = usePublicCollections(profile?.uid)
 
 	if (state.status === 'loading') {
 		return (
@@ -160,6 +163,22 @@ export default function ProfilePage() {
 							</Shelf>
 						)}
 					</Stack>
+				)}
+
+				{/* Public collections were shared on purpose, so they show even when the lists above are private. */}
+				{publicCollections.collections.length > 0 && (
+					<div className="mt-11 pb-6">
+						<Shelf
+							title="Collections"
+							count={publicCollections.collections.length}
+							seeAllHref={isOwner ? '/collections' : undefined}
+							seeAllLabel="Manage"
+						>
+							{publicCollections.collections.map(c => (
+								<CollectionCard key={c.id} collection={c} />
+							))}
+						</Shelf>
+					</div>
 				)}
 			</Container>
 		</PageShell>

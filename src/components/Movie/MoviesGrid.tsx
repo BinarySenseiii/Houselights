@@ -41,7 +41,7 @@ const MoviesGrid: React.FC<MovieByGenreProps> = ({ genre, withCtx = true, movies
 				<Paper className="col-span-2" shadow="md" p="lg" bg="dark.6">
 					<Stack justify="space-between" h="100%">
 						<Stack className="gap-4 md:gap-3">
-							<Title className="italic sm:3xl md:text-5xl !leading-snug font-black">
+							<Title order={2} className="italic sm:3xl md:text-5xl !leading-snug font-black">
 								Popular Movies to <span className="relative accent_underline">Watch NOW</span>
 							</Title>
 							<Text className="tracking-wider" color="dimmed">

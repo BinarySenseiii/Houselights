@@ -15,7 +15,7 @@ service cloud.firestore {
     function validStatus(s) { return s == null || s in ['want', 'watching', 'watched', 'rewatch']; }
     function optionalString(v, max) { return v == null || (v is string && v.size() <= max); }
 
-    // Private account data: only its owner.
+    // Private account data (email, notification switches): only its owner.
     match /users/{uid} {
       allow read, write: if isUser(uid);
 
@@ -39,6 +39,37 @@ service cloud.firestore {
       match /views/{movieId} {
         allow read, delete: if isUser(uid);
         allow create, update: if isUser(uid) && isImdbId(movieId) && request.resource.data.movieId == movieId;
+      }
+
+      // Notifications are written by the person who caused them and read only by the recipient.
+      // Each kind is refused when the recipient has switched it off in users/{uid}.notify.
+      match /notifications/{nid} {
+        function wants(key) {
+          let account = /databases/$(database)/documents/users/$(uid);
+          return !exists(account) || get(account).data.get('notify', {}).get(key, true) != false;
+        }
+        function preferenceFor(type) {
+          return type in ['review_like', 'review_helpful'] ? 'likes'
+            : (type in ['review_reply', 'reply_reply'] ? 'replies' : 'collections');
+        }
+        allow read, delete: if isUser(uid);
+        allow update: if isUser(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read is bool;
+        allow create: if signedIn()
+          && request.auth.uid != uid
+          && request.resource.data.keys().hasOnly(['type', 'actorUid', 'actorName', 'actorPhoto', 'subject', 'href', 'read', 'createdAt'])
+          && request.resource.data.type in ['review_like', 'review_helpful', 'review_reply', 'reply_reply',
+                                            'collection_invite', 'collection_item']
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.read == false
+          && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 50
+          && request.resource.data.actorPhoto is string && request.resource.data.actorPhoto.size() <= 2000
+          && request.resource.data.subject is string && request.resource.data.subject.size() <= 200
+          && request.resource.data.href is string && request.resource.data.href.size() <= 400
+          && request.resource.data.href.matches('^/.*')
+          && request.resource.data.createdAt == request.time
+          && wants(preferenceFor(request.resource.data.type));
       }
     }
 
@@ -78,25 +109,185 @@ service cloud.firestore {
         && getAfter(profilePath(request.auth.uid)).data.username != name;
     }
 
-    // reviews/{movieId}_{uid}: one review per person per movie. No email is stored.
+    // reviews/{movieId}_{uid}: one review per person per movie, with a 1-10 rating. No email is stored.
+    // Counters change only in the same batch as the reaction or reply they count.
     match /reviews/{reviewId} {
-      function validReview(data) {
-        return isImdbId(data.movieId)
-          && reviewId == data.movieId + '_' + request.auth.uid
-          && data.uid == request.auth.uid
-          && data.body is string && data.body.size() >= 10 && data.body.size() <= 4000
-          && data.hasSpoilers is bool
-          && data.displayName is string && data.displayName.size() <= 50
-          && (data.rating == null || (data.rating is int && data.rating >= 1 && data.rating <= 10))
-          && data.keys().hasOnly(['movieId', 'uid', 'displayName', 'photoURL', 'username', 'body', 'rating', 'hasSpoilers', 'createdAt', 'updatedAt']);
+      function reviewPath() { return /databases/$(database)/documents/reviews/$(reviewId); }
+      function reactionPath(uid) { return /databases/$(database)/documents/reviews/$(reviewId)/reactions/$(uid); }
+      function replyPath(id) { return /databases/$(database)/documents/reviews/$(reviewId)/replies/$(id); }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+      function flagBefore(uid, key) { return exists(reactionPath(uid)) && get(reactionPath(uid)).data.get(key, false) == true; }
+      function flagAfter(uid, key) { return existsAfter(reactionPath(uid)) && getAfter(reactionPath(uid)).data.get(key, false) == true; }
+      function delta(uid, key) { return (flagAfter(uid, key) ? 1 : 0) - (flagBefore(uid, key) ? 1 : 0); }
+      function countersMatch(uid) {
+        let before = get(reviewPath()).data;
+        let after = getAfter(reviewPath()).data;
+        return after.get('likeCount', 0) == before.get('likeCount', 0) + delta(uid, 'like')
+          && after.get('helpfulCount', 0) == before.get('helpfulCount', 0) + delta(uid, 'helpful');
       }
+      function replyCounterValid() {
+        let id = request.resource.data.lastReplyChange;
+        let count = request.resource.data.replyCount;
+        let before = resource.data.get('replyCount', 0);
+        return id is string && (
+          (count == before + 1 && !exists(replyPath(id)) && existsAfter(replyPath(id)))
+          || (count == before - 1 && exists(replyPath(id)) && !existsAfter(replyPath(id)))
+        );
+      }
+      function validContent(d) {
+        return d.body is string && d.body.size() >= 10 && d.body.size() <= 4000
+          && d.hasSpoilers is bool
+          && d.rating is int && d.rating >= 1 && d.rating <= 10
+          && d.displayName is string && d.displayName.size() > 0 && d.displayName.size() <= 50
+          && d.photoURL is string && d.photoURL.size() <= 2000
+          && (d.username == null || d.username is string);
+      }
+
       allow read: if true;
-      allow create: if signedIn() && validReview(request.resource.data);
-      allow update: if signedIn()
-        && resource.data.uid == request.auth.uid
-        && validReview(request.resource.data)
-        && request.resource.data.createdAt == resource.data.createdAt;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['movieId', 'movieTitle', 'uid', 'displayName', 'photoURL', 'username', 'body',
+             'rating', 'hasSpoilers', 'likeCount', 'helpfulCount', 'replyCount', 'createdAt', 'updatedAt'])
+        && isImdbId(request.resource.data.movieId)
+        && reviewId == request.resource.data.movieId + '_' + request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.movieTitle is string && request.resource.data.movieTitle.size() <= 300
+        && validContent(request.resource.data)
+        && request.resource.data.likeCount == 0
+        && request.resource.data.helpfulCount == 0
+        && request.resource.data.replyCount == 0;
+      allow update: if signedIn() && (
+        // The author edits their own words and rating, never the counters.
+        (resource.data.uid == request.auth.uid
+          && changed().hasOnly(['displayName', 'photoURL', 'username', 'body', 'rating', 'hasSpoilers', 'updatedAt'])
+          && validContent(request.resource.data))
+        // Anyone else: like and helpful counters, in step with their own reaction document.
+        || (resource.data.uid != request.auth.uid
+          && changed().hasOnly(['likeCount', 'helpfulCount'])
+          && countersMatch(request.auth.uid))
+        // Anyone: the reply counter, in step with the reply created or deleted in the same batch.
+        || (changed().hasOnly(['replyCount', 'lastReplyChange']) && replyCounterValid())
+      );
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+
+      // reactions/{uid}: one per person per review. Not on your own review.
+      match /reactions/{uid} {
+        allow read: if isUser(uid) || (signedIn() && get(reviewPath()).data.uid == request.auth.uid);
+        allow create, update: if isUser(uid)
+          && exists(reviewPath())
+          && get(reviewPath()).data.uid != uid
+          && request.resource.data.keys().hasOnly(['uid', 'like', 'helpful', 'updatedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.like is bool
+          && request.resource.data.helpful is bool
+          && countersMatch(uid);
+        allow delete: if (isUser(uid) && countersMatch(uid))
+          // The review's author clears reactions when deleting the review.
+          || (signedIn() && get(reviewPath()).data.uid == request.auth.uid && !existsAfter(reviewPath()));
+      }
+
+      // replies/{id}: two levels in the app; parentId points at another reply.
+      match /replies/{replyId} {
+        function replyCountMoves(step) {
+          return getAfter(reviewPath()).data.get('replyCount', 0) == get(reviewPath()).data.get('replyCount', 0) + step
+            && getAfter(reviewPath()).data.get('lastReplyChange', '') == replyId;
+        }
+        function validBody(d) { return d.body is string && d.body.size() >= 1 && d.body.size() <= 1000; }
+
+        allow read: if true;
+        allow create: if signedIn()
+          && exists(reviewPath())
+          && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'username', 'body', 'parentId', 'deleted', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && validBody(request.resource.data)
+          && request.resource.data.deleted == false
+          && request.resource.data.displayName is string && request.resource.data.displayName.size() > 0
+          && request.resource.data.displayName.size() <= 50
+          && (request.resource.data.parentId == null
+              || (request.resource.data.parentId is string && exists(replyPath(request.resource.data.parentId))))
+          && replyCountMoves(1);
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'deleted', 'updatedAt'])
+          && (
+            // Blanking a reply that others answered: its author, or the review's author.
+            (request.resource.data.deleted == true && request.resource.data.body == ''
+              && (resource.data.uid == request.auth.uid || get(reviewPath()).data.uid == request.auth.uid))
+            // Editing your own reply.
+            || (resource.data.uid == request.auth.uid && request.resource.data.deleted == false && validBody(request.resource.data))
+          );
+        allow delete: if signedIn() && (
+          ((resource.data.uid == request.auth.uid || get(reviewPath()).data.uid == request.auth.uid) && replyCountMoves(-1))
+          || (get(reviewPath()).data.uid == request.auth.uid && !existsAfter(reviewPath()))
+        );
+      }
+    }
+
+    // collections/{id}: public (on the owner's profile), unlisted (link only) or private (members only).
+    match /collections/{cid} {
+      function collPath() { return /databases/$(database)/documents/collections/$(cid); }
+      function isMember(d) { return signedIn() && (d.ownerUid == request.auth.uid || request.auth.uid in d.collaborators); }
+      function canView(d) { return d.visibility in ['public', 'unlisted'] || isMember(d); }
+      function validCollection(d) {
+        return d.keys().hasOnly(['ownerUid', 'ownerName', 'ownerUsername', 'title', 'description', 'visibility',
+                                 'collaborators', 'itemCount', 'coverPosters', 'createdAt', 'updatedAt'])
+          && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+          && d.description is string && d.description.size() <= 500
+          && d.visibility in ['public', 'unlisted', 'private']
+          && d.collaborators is list && d.collaborators.size() <= 10
+          && d.itemCount is int && d.itemCount >= 0
+          && d.coverPosters is list && d.coverPosters.size() <= 4
+          && d.ownerName is string && d.ownerName.size() <= 50;
+      }
+      function countStep() { return request.resource.data.itemCount - resource.data.itemCount; }
+
+      allow read: if canView(resource.data);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && validCollection(request.resource.data)
+        && request.resource.data.itemCount == 0
+        && request.resource.data.coverPosters.size() == 0
+        && request.resource.data.collaborators.size() == 0;
+      allow update: if signedIn()
+        && validCollection(request.resource.data)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && countStep() >= -1 && countStep() <= 1
+        && (
+          resource.data.ownerUid == request.auth.uid
+          // Collaborators change the movies, not the collection's name, visibility or members...
+          || (request.auth.uid in resource.data.collaborators
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['itemCount', 'coverPosters', 'updatedAt']))
+          // ...except to leave it.
+          || (request.auth.uid in resource.data.collaborators
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['collaborators', 'updatedAt'])
+              && request.resource.data.collaborators == resource.data.collaborators.removeAll([request.auth.uid]))
+        );
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+
+      match /items/{movieId} {
+        function coll() { return get(collPath()).data; }
+        function validItem(d) {
+          return d.keys().hasOnly(['movieId', 'slug', 'title', 'year', 'poster', 'rating', 'order', 'note', 'addedBy', 'addedAt', 'updatedAt'])
+            && d.movieId == movieId
+            && d.title is string && d.title.size() <= 300
+            && d.slug is string && d.slug.size() <= 300
+            && d.poster is string && d.poster.size() <= 2000
+            && d.order is number
+            && d.note is string && d.note.size() <= 500;
+        }
+
+        allow read: if canView(coll());
+        allow create: if isMember(coll())
+          && isImdbId(movieId)
+          && validItem(request.resource.data)
+          && request.resource.data.addedBy == request.auth.uid
+          && getAfter(collPath()).data.itemCount == coll().itemCount + 1;
+        allow update: if isMember(coll())
+          && validItem(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order', 'note', 'updatedAt']);
+        allow delete: if (isMember(coll()) && getAfter(collPath()).data.itemCount == coll().itemCount - 1)
+          // The owner empties a collection before deleting it.
+          || (signedIn() && coll().ownerUid == request.auth.uid);
+      }
     }
   }
 }

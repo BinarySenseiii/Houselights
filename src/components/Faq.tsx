@@ -18,7 +18,7 @@ export default function Faq() {
 
 	return (
 		<Container size="md" className="w-full py-8">
-			<Title align="center" className={classes.title}>
+			<Title order={2} align="center" className={classes.title}>
 				Frequently Asked Questions
 			</Title>
 

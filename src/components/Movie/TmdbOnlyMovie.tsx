@@ -8,6 +8,7 @@ import LibraryActions from '../library/LibraryActions'
 import RatingBadge from '../ui/RatingBadge'
 import MovieCast from './MovieCast'
 import MovieLeftContent from './MovieLeftContent'
+import MovieRatings from './MovieRatings'
 import MovieReviewForm from './MovieReviewForm'
 import MovieReviews from './MovieReviews'
 import MovieTabs from './MovieTabs'
@@ -66,11 +67,11 @@ const TmdbOnlyMovie = ({ imdbCode, onSnapshot }: { imdbCode: string; onSnapshot?
 						))}
 					</Group>
 					<Group spacing="lg">
-						<RatingBadge value={snapshot.rating} size="md" />
 						{snapshot.year && <Text>{movie.release_date}</Text>}
 						{snapshot.runtime > 0 && <Text>{snapshot.runtime} min</Text>}
 						{movie.original_language && <Text tt="uppercase">{movie.original_language}</Text>}
 					</Group>
+					<MovieRatings movieId={imdbCode} tmdb={movie.vote_average} />
 					<LibraryActions movie={snapshot} />
 					<Text size="sm" color="dimmed">
 						No downloads are listed for this title.
@@ -85,7 +86,7 @@ const TmdbOnlyMovie = ({ imdbCode, onSnapshot }: { imdbCode: string; onSnapshot?
 						</Spoiler>
 					</Stack>
 					<MovieTabs queryArgs={queryArgs} images={images.data} ytsMovieTitle={movie.title} ytsImages={[]} />
-					<MovieReviewForm movieId={imdbCode} />
+					<MovieReviewForm movieId={imdbCode} title={movie.title} />
 					<MovieReviews queryArgs={queryArgs} imdbCode={imdbCode} />
 				</Stack>
 			</Grid.Col>

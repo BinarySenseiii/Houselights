@@ -1,34 +1,43 @@
 import { useAuth } from '@/features/auth/AuthProvider'
 import { initialsOf } from '@/features/profile/types'
-import { REVIEW_MAX, Review, deleteReview, saveReview, validateReview } from '@/features/reviews/firestore'
+import { REVIEW_MAX, Review, deleteReview, saveReview, validateRating, validateReview } from '@/features/reviews/firestore'
 import { useMovieReviews } from '@/features/reviews/useMovieReviews'
-import { Avatar, Button, Checkbox, Group, Paper, Stack, Text, Textarea, Title } from '@mantine/core'
+import { ratingToStars, starsToRating } from '@/features/reviews/validation'
+import { Avatar, Button, Checkbox, Group, Paper, Rating, Stack, Text, Textarea, Title } from '@mantine/core'
 import React, { useEffect, useState } from 'react'
 import { toast } from 'react-hot-toast'
 
-const MovieReviewForm = ({ movieId }: { movieId: string }) => {
+interface MovieReviewFormProps {
+	movieId: string
+	title: string
+}
+
+const MovieReviewForm = ({ movieId, title }: MovieReviewFormProps) => {
 	const { user, profile, signIn } = useAuth()
 	const { reviews } = useMovieReviews(movieId)
 	const mine: Review | undefined = user ? reviews.find(r => r.uid === user.uid) : undefined
 
 	const [body, setBody] = useState('')
+	const [rating, setRating] = useState<number | null>(null)
 	const [hasSpoilers, setHasSpoilers] = useState(false)
-	const [error, setError] = useState<string | null>(null)
+	const [errors, setErrors] = useState<{ body?: string | null; rating?: string | null }>({})
 	const [saving, setSaving] = useState(false)
+	const [confirmDelete, setConfirmDelete] = useState(false)
 
 	useEffect(() => {
 		setBody(mine?.body ?? '')
+		setRating(mine?.rating ?? null)
 		setHasSpoilers(mine?.hasSpoilers ?? false)
-	}, [mine?.body, mine?.hasSpoilers])
+	}, [mine?.body, mine?.rating, mine?.hasSpoilers])
 
 	if (!user) {
 		return (
 			<Paper p="lg" radius="md" bg="dark.6" my={{ base: 'sm', md: 'xl' }}>
 				<Group position="apart">
 					<Stack spacing={2}>
-						<Title order={4}>Share your review</Title>
+						<Title order={4}>Rate and review</Title>
 						<Text size="sm" color="dimmed">
-							Sign in to write a review. It appears here under your name.
+							Sign in to rate this movie and write a review under your name.
 						</Text>
 					</Stack>
 					<Button onClick={signIn}>Sign in to review</Button>
@@ -39,12 +48,12 @@ const MovieReviewForm = ({ movieId }: { movieId: string }) => {
 
 	const onSubmit = async (event: React.FormEvent) => {
 		event.preventDefault()
-		const problem = validateReview(body)
-		setError(problem)
-		if (problem) return
+		const next = { body: validateReview(body), rating: validateRating(rating) }
+		setErrors(next)
+		if (next.body || next.rating || !rating) return
 		setSaving(true)
 		try {
-			await saveReview(user, profile, movieId, { body, hasSpoilers }, mine)
+			await saveReview(user, profile, { movieId, title }, { body, rating, hasSpoilers }, mine)
 			toast.success(mine ? 'Review updated' : 'Review posted')
 		} catch (err) {
 			console.error(err)
@@ -55,14 +64,20 @@ const MovieReviewForm = ({ movieId }: { movieId: string }) => {
 	}
 
 	const onDelete = async () => {
+		if (!confirmDelete) {
+			setConfirmDelete(true)
+			return
+		}
 		setSaving(true)
 		try {
 			await deleteReview(movieId, user.uid)
 			toast.success('Review deleted')
-		} catch {
+		} catch (err) {
+			console.error(err)
 			toast.error('Could not delete your review. Try again.')
 		} finally {
 			setSaving(false)
+			setConfirmDelete(false)
 		}
 	}
 
@@ -76,12 +91,37 @@ const MovieReviewForm = ({ movieId }: { movieId: string }) => {
 						{initialsOf(name)}
 					</Avatar>
 					<Stack spacing={0}>
-						<Title order={4}>{mine ? 'Your review' : 'Share your review'}</Title>
+						<Title order={4}>{mine ? 'Your review' : 'Rate and review'}</Title>
 						<Text size="xs" color="dimmed">
 							Posting as {name}
 						</Text>
 					</Stack>
 				</Group>
+
+				<Stack spacing={4}>
+					<Group spacing="sm">
+						<Rating
+							value={rating ? ratingToStars(rating) : 0}
+							onChange={stars => {
+								setRating(starsToRating(stars))
+								setErrors(e => ({ ...e, rating: null }))
+							}}
+							fractions={2}
+							size="lg"
+							color="yellow"
+							aria-label="Your rating out of 10"
+						/>
+						<Text fw={600} color={rating ? 'var(--rr-amber)' : 'dimmed'}>
+							{rating ? `${rating} / 10` : 'Your rating'}
+						</Text>
+					</Group>
+					{errors.rating && (
+						<Text size="xs" color="red">
+							{errors.rating}
+						</Text>
+					)}
+				</Stack>
+
 				<Textarea
 					aria-label="Your review"
 					placeholder="What worked, what didn’t, who should watch it?"
@@ -91,7 +131,7 @@ const MovieReviewForm = ({ movieId }: { movieId: string }) => {
 					maxLength={REVIEW_MAX}
 					value={body}
 					onChange={e => setBody(e.currentTarget.value)}
-					error={error}
+					error={errors.body}
 				/>
 				<Group position="apart">
 					<Checkbox
@@ -101,8 +141,14 @@ const MovieReviewForm = ({ movieId }: { movieId: string }) => {
 					/>
 					<Group spacing="xs">
 						{mine && (
-							<Button variant="subtle" color="gray" onClick={onDelete} disabled={saving}>
-								Delete
+							<Button
+								variant="subtle"
+								color={confirmDelete ? 'red' : 'gray'}
+								onClick={onDelete}
+								onBlur={() => setConfirmDelete(false)}
+								disabled={saving}
+							>
+								{confirmDelete ? 'Delete review and replies' : 'Delete'}
 							</Button>
 						)}
 						<Button type="submit" loading={saving} loaderPosition="center">

@@ -32,7 +32,7 @@ const HeroContent = ({
 					<Text fz={{ base: 'sm', md: 'lg' }} color="red.500" fw={600}>
 						{movie?.genres.join(' - ')}
 					</Text>
-					<Title className="text-3xl md:text-5xl lg:text-7xl !leading-snug italic">{movie?.title}</Title>
+					<Title order={2} className="text-3xl md:text-5xl lg:text-7xl !leading-snug italic">{movie?.title}</Title>
 					<Text fw={500} fz={{ base: 'sm', md: 'lg' }}>
 						{movie?.info?.join(' | ')}
 					</Text>

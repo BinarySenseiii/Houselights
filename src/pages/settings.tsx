@@ -1,3 +1,4 @@
+import NotificationSettings from '@/components/NotificationSettings'
 import Meta from '@/components/Seo'
 import { SignInPrompt } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
@@ -7,6 +8,7 @@ import { BIO_MAX, DISPLAY_NAME_MAX, FAVORITE_GENRES_MAX, normaliseUsername, vali
 import PageShell from '@/layout/PageShell'
 import { Button, Divider, Group, MultiSelect, Paper, Skeleton, Stack, Switch, Text, TextInput, Textarea, Title } from '@mantine/core'
 import Link from 'next/link'
+import { useRouter } from 'next/router'
 import React, { ReactNode, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 
@@ -44,6 +46,23 @@ export default function SettingsPage() {
 		setIsPrivate(profile.isPrivate)
 		setUsername(profile.username ?? '')
 	}, [profile])
+
+	// Links such as /settings#notifications arrive before the sections exist, so scroll once they render.
+	const router = useRouter()
+	const ready = !!profile
+	useEffect(() => {
+		if (!ready) return
+		const scrollToHash = () => {
+			const id = window.location.hash.slice(1)
+			if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+		}
+		const timer = setTimeout(scrollToHash, 150)
+		router.events.on('hashChangeComplete', scrollToHash)
+		return () => {
+			clearTimeout(timer)
+			router.events.off('hashChangeComplete', scrollToHash)
+		}
+	}, [ready, router.events])
 
 	if (!loading && !user) {
 		return (
@@ -196,6 +215,14 @@ export default function SettingsPage() {
 						</Group>
 					</Stack>
 				</form>
+
+				<Section
+					id="notifications"
+					title="Notifications"
+					description="What shows up under the bell. Turning one off stops new ones; it doesn’t remove old ones."
+				>
+					<NotificationSettings />
+				</Section>
 
 				<Divider color="dark.4" />
 

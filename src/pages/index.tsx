@@ -11,6 +11,8 @@ export default function HomePage() {
 	const [value, setValue] = useState<MovieGenre>('all')
 	return (
 		<>
+			{/* The hero carousel shows several titles at once, so the page's own heading is for screen readers. */}
+			<h1 className="sr-only">ReelRiot: discover, track and share movies</h1>
 			<Banners />
 			<Container pt={{ base: 20, md: 40 }} className="w-full">
 				<Stack spacing={rem(30)}>

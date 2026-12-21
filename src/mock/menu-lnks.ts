@@ -7,6 +7,7 @@ const menuLinks = [
 export const signedInLinks = [
 	{ link: '/dashboard', label: 'Dashboard' },
 	{ link: '/library', label: 'Library' },
+	{ link: '/collections', label: 'Collections' },
 ]
 
 export default menuLinks
