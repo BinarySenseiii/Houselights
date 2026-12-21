@@ -1,5 +1,6 @@
 import { useAuth } from '@/features/auth/AuthProvider'
-import { MovieSnapshot } from '@/features/movies/snapshot'
+import { MovieSnapshot, movieHref } from '@/features/movies/snapshot'
+import { publishActivity } from '@/features/social/firestore'
 import { onSnapshot } from 'firebase/firestore'
 import React, { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
@@ -18,7 +19,7 @@ const LibraryContext = createContext<LibraryContextValue | null>(null)
 
 /** One live listener on the signed-in user's library, shared by every poster and page. */
 export const LibraryProvider = ({ children }: { children: ReactNode }) => {
-	const { user, signIn } = useAuth()
+	const { user, profile, signIn } = useAuth()
 	const [entries, setEntries] = useState<LibraryEntry[]>([])
 	const [loading, setLoading] = useState(false)
 
@@ -53,12 +54,14 @@ export const LibraryProvider = ({ children }: { children: ReactNode }) => {
 			try {
 				await saveLibraryEntry(user.uid, movie, { status, favorite: existing?.favorite ?? false }, existing)
 				toast.success(status ? `${STATUS_LABELS[status]}: ${movie.title}` : `Removed ${movie.title} from your lists`)
+				if (status === 'watched' && existing?.status !== 'watched')
+					publishActivity(user, profile, { type: 'watched', subject: movie.title, image: movie.poster, href: movieHref(movie) })
 			} catch (error) {
 				console.error(error)
 				toast.error('Could not update your library. Try again.')
 			}
 		},
-		[user, byId, signIn],
+		[user, profile, byId, signIn],
 	)
 
 	const toggleFavorite = useCallback(
@@ -72,12 +75,13 @@ export const LibraryProvider = ({ children }: { children: ReactNode }) => {
 			try {
 				await saveLibraryEntry(user.uid, movie, { status: existing?.status ?? null, favorite }, existing)
 				toast.success(favorite ? `Added ${movie.title} to favourites` : `Removed ${movie.title} from favourites`)
+				if (favorite) publishActivity(user, profile, { type: 'favorite', subject: movie.title, image: movie.poster, href: movieHref(movie) })
 			} catch (error) {
 				console.error(error)
 				toast.error('Could not update your favourites. Try again.')
 			}
 		},
-		[user, byId, signIn],
+		[user, profile, byId, signIn],
 	)
 
 	const value = useMemo(

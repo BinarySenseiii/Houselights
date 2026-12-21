@@ -7,13 +7,16 @@ export const NOTIFICATION_TYPES = [
 	'reply_reply',
 	'collection_invite',
 	'collection_item',
+	'follow',
+	'mention',
+	'discussion_comment',
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
 /** The three switches in Settings. Each notification type belongs to one of them. */
-export type NotifyPreference = 'likes' | 'replies' | 'collections'
+export type NotifyPreference = 'likes' | 'replies' | 'collections' | 'follows' | 'mentions'
 export type NotifyPreferences = Record<NotifyPreference, boolean>
-export const DEFAULT_NOTIFY: NotifyPreferences = { likes: true, replies: true, collections: true }
+export const DEFAULT_NOTIFY: NotifyPreferences = { likes: true, replies: true, collections: true, follows: true, mentions: true }
 
 export const PREFERENCE_FOR: Record<NotificationType, NotifyPreference> = {
 	review_like: 'likes',
@@ -22,15 +25,20 @@ export const PREFERENCE_FOR: Record<NotificationType, NotifyPreference> = {
 	reply_reply: 'replies',
 	collection_invite: 'collections',
 	collection_item: 'collections',
+	follow: 'follows',
+	mention: 'mentions',
+	discussion_comment: 'replies',
 }
 
 export const PREFERENCE_LABELS: Record<NotifyPreference, { label: string; description: string }> = {
 	likes: { label: 'Likes and helpful votes', description: 'When someone likes your review or marks it helpful.' },
-	replies: { label: 'Replies', description: 'When someone replies to your review or to your reply.' },
+	replies: { label: 'Replies', description: 'When someone replies to your review, your reply or your discussion.' },
 	collections: {
 		label: 'Collections',
 		description: 'When you’re added to a collection, or a movie is added to one you share.',
 	},
+	follows: { label: 'New followers', description: 'When someone starts following you.' },
+	mentions: { label: 'Mentions', description: 'When someone @mentions you in a discussion or reply.' },
 }
 
 /** users/{uid}/notifications/{id}. Written by the person who caused it; read and cleared by the recipient. */
@@ -64,6 +72,12 @@ export const notificationText = (type: NotificationType, subject: string) => {
 			return `added you as a collaborator on “${subject}”`
 		case 'collection_item':
 			return `added a movie to “${subject}”`
+		case 'follow':
+			return 'started following you'
+		case 'mention':
+			return `mentioned you in ${subject}`
+		case 'discussion_comment':
+			return `commented on “${subject}”`
 	}
 }
 
@@ -73,5 +87,7 @@ export const normalisePreferences = (value: unknown): NotifyPreferences => {
 		likes: raw.likes !== false,
 		replies: raw.replies !== false,
 		collections: raw.collections !== false,
+		follows: raw.follows !== false,
+		mentions: raw.mentions !== false,
 	}
 }

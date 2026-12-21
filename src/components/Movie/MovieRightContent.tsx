@@ -4,6 +4,7 @@ import { IMovie, ITmdbMovie } from '@/types/movie-types'
 import { Badge, Box, Grid, Group, Spoiler, Stack, Text, Title } from '@mantine/core'
 import React, { useMemo } from 'react'
 import MovieCast from './MovieCast'
+import MovieDiscussions from '../community/MovieDiscussions'
 import MovieRatings from './MovieRatings'
 import MovieReviewForm from './MovieReviewForm'
 import MovieReviews from './MovieReviews'
@@ -116,8 +117,9 @@ const MovieRightContent: React.FC<MovieRightContentProps> = ({ isTmdbMovie, tMov
 						<MovieSuggestions isLoading={suggestion.isLoading} movies={suggestion.data} />
 					</Box>
 
-					<MovieReviewForm movieId={imdbCode} title={ytsMovie.title_english || ytsMovie.title} />
+					<MovieReviewForm movieId={imdbCode} title={ytsMovie.title_english || ytsMovie.title} poster={snapshotFromYts(ytsMovie).poster} />
 					<MovieReviews queryArgs={queryArgs} imdbCode={imdbCode} />
+					<MovieDiscussions movieId={imdbCode} title={ytsMovie.title_english || ytsMovie.title} />
 				</Stack>
 			)}
 		</Grid.Col>

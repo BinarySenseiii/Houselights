@@ -1,4 +1,5 @@
 import { useAuth } from '@/features/auth/AuthProvider'
+import { publishActivity } from '@/features/social/firestore'
 import { CollectionFields, createCollection, updateCollection } from '@/features/collections/firestore'
 import {
 	Collection,
@@ -51,6 +52,8 @@ const CollectionFormModal = ({ opened, onClose, collection, onSaved }: Collectio
 				onSaved?.(collection.id, fields)
 			} else {
 				const id = await createCollection(user, profile, fields)
+				if (fields.visibility === 'public')
+					publishActivity(user, profile, { type: 'collection', subject: fields.title.trim(), href: `/c/${id}` })
 				if (onSaved) onSaved(id, fields)
 				else toast.success('Collection created')
 			}

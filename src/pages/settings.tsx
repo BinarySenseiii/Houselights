@@ -1,8 +1,10 @@
 import NotificationSettings from '@/components/NotificationSettings'
+import BlockedAccounts from '@/components/social/BlockedAccounts'
 import Meta from '@/components/Seo'
 import { SignInPrompt } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { UsernameTakenError, claimUsername, saveProfile } from '@/features/profile/firestore'
+import { removeLibraryActivity } from '@/features/social/firestore'
 import { GENRES } from '@/features/profile/genres'
 import { BIO_MAX, DISPLAY_NAME_MAX, FAVORITE_GENRES_MAX, normaliseUsername, validateUsername } from '@/features/profile/types'
 import PageShell from '@/layout/PageShell'
@@ -93,7 +95,9 @@ export default function SettingsPage() {
 		if (nameError) return
 		setSavingProfile(true)
 		try {
+			const wentPrivate = isPrivate && !profile?.isPrivate
 			await saveProfile(user.uid, { displayName: displayName.trim(), bio: bio.trim(), favoriteGenres: genres, isPrivate })
+			if (wentPrivate) await removeLibraryActivity(user.uid).catch(err => console.error(err))
 			toast.success('Profile saved')
 		} catch (error) {
 			console.error(error)
@@ -222,6 +226,14 @@ export default function SettingsPage() {
 					description="What shows up under the bell. Turning one off stops new ones; it doesn’t remove old ones."
 				>
 					<NotificationSettings />
+				</Section>
+
+				<Section
+					id="blocked"
+					title="Blocked accounts"
+					description="They can’t follow you, reply to you, comment on your discussions or notify you, and you won’t see their posts."
+				>
+					<BlockedAccounts />
 				</Section>
 
 				<Divider color="dark.4" />

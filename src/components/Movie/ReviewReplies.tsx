@@ -1,6 +1,10 @@
 import { useAuth } from '@/features/auth/AuthProvider'
 import { initialsOf } from '@/features/profile/types'
-import { REPLY_MAX, Reply, Review, deleteReply, postReply, validateReply } from '@/features/reviews/firestore'
+import { REPLY_MAX, Reply, Review, deleteReply, postReply, reviewHref, validateReply } from '@/features/reviews/firestore'
+import MentionText from '@/components/community/MentionText'
+import ContentMenu from '@/components/social/ContentMenu'
+import { useIsModerator } from '@/features/moderation/useModerator'
+import { useSocial } from '@/features/social/SocialProvider'
 import { buildThreads } from '@/features/reviews/sort'
 import { useReplies } from '@/features/reviews/useMovieReviews'
 import { convertToReadableDate } from '@/utils'
@@ -87,10 +91,13 @@ const ReplyItem = ({
 	blankedParent?: Reply
 }) => {
 	const { user } = useAuth()
+	const isModerator = useIsModerator()
 	const [replying, setReplying] = useState(false)
 	const [busy, setBusy] = useState(false)
 	// A blanked reply can still be removed for good once nothing answers it.
 	const canDelete = !!user && (!reply.deleted || !hasChildren) && (user.uid === reply.uid || user.uid === review.uid)
+	// Moderators blank a reply rather than delete it, which the reply counter allows for anyone's reply.
+	const canModerate = isModerator && !reply.deleted && !canDelete
 
 	const remove = async () => {
 		setBusy(true)
@@ -140,9 +147,7 @@ const ReplyItem = ({
 							This reply was deleted.
 						</Text>
 					) : (
-						<Text size="sm" className="whitespace-pre-line break-words">
-							{reply.body}
-						</Text>
+						<MentionText text={reply.body} size="sm" />
 					)}
 					<Group spacing="md">
 						{user && !reply.deleted && (
@@ -159,6 +164,26 @@ const ReplyItem = ({
 								</Text>
 							</UnstyledButton>
 						)}
+						{canModerate && (
+							<UnstyledButton onClick={() => deleteReply(review, reply, true).catch(() => toast.error('Could not remove it.'))}>
+								<Text size="xs" color="dimmed" fw={600}>
+									Remove (moderator)
+								</Text>
+							</UnstyledButton>
+						)}
+						{!reply.deleted && (
+							<ContentMenu
+								label="Reply options"
+								noun="reply"
+								report={{
+									targetType: 'reply',
+									targetPath: `reviews/${review.id}/replies/${reply.id}`,
+									targetOwnerUid: reply.uid,
+									href: reviewHref(review),
+									excerpt: reply.body,
+								}}
+							/>
+						)}
 					</Group>
 					{replying && <Composer review={review} parent={reply} onDone={() => setReplying(false)} autoFocus />}
 				</Stack>
@@ -169,7 +194,9 @@ const ReplyItem = ({
 
 /** Replies under one review, two levels deep, with a composer for the review itself. */
 const ReviewReplies = ({ review, composing, onCloseComposer }: { review: Review; composing: boolean; onCloseComposer: () => void }) => {
-	const { replies, loading } = useReplies(review.id, true)
+	const { replies: all, loading } = useReplies(review.id, true)
+	const { blocked } = useSocial()
+	const replies = all.filter(r => !blocked.has(r.uid))
 	const threads = buildThreads(replies)
 
 	return (

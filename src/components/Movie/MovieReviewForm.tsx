@@ -2,6 +2,8 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { initialsOf } from '@/features/profile/types'
 import { REVIEW_MAX, Review, deleteReview, saveReview, validateRating, validateReview } from '@/features/reviews/firestore'
 import { useMovieReviews } from '@/features/reviews/useMovieReviews'
+import { slugify } from '@/features/movies/snapshot'
+import { publishActivity } from '@/features/social/firestore'
 import { ratingToStars, starsToRating } from '@/features/reviews/validation'
 import { Avatar, Button, Checkbox, Group, Paper, Rating, Stack, Text, Textarea, Title } from '@mantine/core'
 import React, { useEffect, useState } from 'react'
@@ -10,9 +12,10 @@ import { toast } from 'react-hot-toast'
 interface MovieReviewFormProps {
 	movieId: string
 	title: string
+	poster?: string
 }
 
-const MovieReviewForm = ({ movieId, title }: MovieReviewFormProps) => {
+const MovieReviewForm = ({ movieId, title, poster = '' }: MovieReviewFormProps) => {
 	const { user, profile, signIn } = useAuth()
 	const { reviews } = useMovieReviews(movieId)
 	const mine: Review | undefined = user ? reviews.find(r => r.uid === user.uid) : undefined
@@ -55,6 +58,14 @@ const MovieReviewForm = ({ movieId, title }: MovieReviewFormProps) => {
 		try {
 			await saveReview(user, profile, { movieId, title }, { body, rating, hasSpoilers }, mine)
 			toast.success(mine ? 'Review updated' : 'Review posted')
+			if (!mine)
+				publishActivity(user, profile, {
+					type: 'review',
+					subject: title,
+					image: poster,
+					rating,
+					href: `/movie/${slugify(title)}?id=${movieId}#review-${user.uid}`,
+				})
 		} catch (err) {
 			console.error(err)
 			toast.error('Could not save your review. Try again.')

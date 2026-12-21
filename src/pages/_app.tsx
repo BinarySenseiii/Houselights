@@ -5,6 +5,7 @@ import { AppProps } from 'next/app'
 import { ReactElement, ReactNode } from 'react'
 
 import { AuthProvider } from '@/features/auth/AuthProvider'
+import { SocialProvider } from '@/features/social/SocialProvider'
 import { LibraryProvider } from '@/features/library/LibraryProvider'
 import { BaseLayout } from '@/layout'
 import MantineThemeProvider from '@/providers/Mantine/ThemeProvider'
@@ -27,7 +28,9 @@ export default function App(props: AppPropsWithLayout) {
 		<QueryWrapper dehydratedState={pageProps.dehydratedState}>
 			<MantineThemeProvider>
 				<AuthProvider>
-					<LibraryProvider>{getLayout(<Component {...pageProps} />)}</LibraryProvider>
+					<SocialProvider>
+						<LibraryProvider>{getLayout(<Component {...pageProps} />)}</LibraryProvider>
+					</SocialProvider>
 				</AuthProvider>
 			</MantineThemeProvider>
 		</QueryWrapper>

@@ -1,5 +1,6 @@
 import { actorFrom, sendNotification } from '@/features/notifications/firestore'
 import { resolveUsername } from '@/features/profile/firestore'
+import { removeActivityFor } from '@/features/social/firestore'
 import { Profile } from '@/features/profile/types'
 import { db } from '@/services/firebase'
 import { User } from 'firebase/auth'
@@ -8,6 +9,7 @@ import {
 	collection,
 	deleteDoc,
 	doc,
+	getDoc,
 	getDocs,
 	increment,
 	limit,
@@ -74,7 +76,8 @@ export const updateCollection = (id: string, fields: CollectionFields) =>
 	})
 
 export const deleteCollection = async (id: string) => {
-	const items = await getDocs(itemsCollection(id))
+	const [snap, items] = await Promise.all([getDoc(collectionDoc(id)), getDocs(itemsCollection(id))])
+	const ownerUid = snap.exists() ? (snap.data().ownerUid as string) : null
 	const refs = items.docs.map(d => d.ref)
 	for (let i = 0; i < refs.length; i += 450) {
 		const batch = writeBatch(db)
@@ -82,6 +85,7 @@ export const deleteCollection = async (id: string) => {
 		await batch.commit()
 	}
 	await deleteDoc(collectionDoc(id))
+	if (ownerUid) await removeActivityFor(ownerUid, 'collection', href => href === `/c/${id}`)
 }
 
 const notifyMembers = async (

@@ -3,10 +3,13 @@ import { initialsOf } from '@/features/profile/types'
 import { Avatar, Button, Group, Loader, Menu, Stack, Text, UnstyledButton } from '@mantine/core'
 import Link from 'next/link'
 import React from 'react'
+import { BsShieldCheck } from 'react-icons/bs'
+import { useIsModerator } from '@/features/moderation/useModerator'
 import { BsBarChart, BsBoxArrowRight, BsCollection, BsCollectionPlay, BsGear, BsGrid1X2, BsPersonCircle } from 'react-icons/bs'
 
 const UserMenu = ({ fullWidth = false }: { fullWidth?: boolean }) => {
 	const { user, profile, loading, signIn, signOut } = useAuth()
+	const isModerator = useIsModerator()
 
 	if (loading) return <Loader size="sm" color="gray" aria-label="Checking sign-in" />
 
@@ -69,6 +72,11 @@ const UserMenu = ({ fullWidth = false }: { fullWidth?: boolean }) => {
 				<Menu.Item component={Link} href="/settings" icon={<BsGear size={14} />}>
 					Settings
 				</Menu.Item>
+				{isModerator && (
+					<Menu.Item component={Link} href="/moderation" icon={<BsShieldCheck size={14} />}>
+						Moderation
+					</Menu.Item>
+				)}
 				<Menu.Divider />
 				<Menu.Item icon={<BsBoxArrowRight size={14} />} onClick={signOut}>
 					Sign out

@@ -4,8 +4,7 @@ import { BsCollection } from 'react-icons/bs'
 
 /**
  * A poster made of the collection's first four posters, so a shelf of collections sits naturally next
- * to a shelf of movies. One poster fills the cover; two to four share a 2 × 2 grid, with empty slots
- * left dark rather than repeating a poster.
+ * to a shelf of movies. One poster fills the cover; two to four share it without leaving empty slots.
  */
 const CollectionCover = ({ posters, title, radius = 6 }: { posters: string[]; title: string; radius?: number }) => (
 	<AspectRatio ratio={2 / 3}>
@@ -22,15 +21,19 @@ const CollectionCover = ({ posters, title, radius = 6 }: { posters: string[]; ti
 				// eslint-disable-next-line @next/next/no-img-element
 				<img src={posters[0]} alt="" className="block h-full w-full object-cover" loading="lazy" />
 			) : (
+				// Two posters split the cover in half; three put the first on the left at full height; four make a 2 × 2.
 				<div className="grid h-full w-full grid-cols-2 grid-rows-2" style={{ gap: 2 }}>
-					{Array.from({ length: 4 }).map((_, i) =>
-						posters[i] ? (
-							// eslint-disable-next-line @next/next/no-img-element
-							<img key={i} src={posters[i]} alt="" className="block h-full w-full object-cover" loading="lazy" />
-						) : (
-							<div key={i} style={{ background: 'var(--rr-surface)' }} />
-						),
-					)}
+					{posters.slice(0, 4).map((src, i) => (
+						// eslint-disable-next-line @next/next/no-img-element
+						<img
+							key={i}
+							src={src}
+							alt=""
+							className="block h-full w-full object-cover"
+							style={posters.length === 2 || (posters.length === 3 && i === 0) ? { gridRow: 'span 2' } : undefined}
+							loading="lazy"
+						/>
+					))}
 				</div>
 			)}
 		</div>

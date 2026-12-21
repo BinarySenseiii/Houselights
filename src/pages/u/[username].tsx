@@ -1,4 +1,9 @@
 import CollectionCard from '@/components/collections/CollectionCard'
+import ActivityItem from '@/components/social/ActivityItem'
+import FollowLists from '@/components/social/FollowLists'
+import ProfileActions from '@/components/social/ProfileActions'
+import { useActivityOf } from '@/features/social/hooks'
+import { useSocial } from '@/features/social/SocialProvider'
 import PosterCard from '@/components/library/PosterCard'
 import Meta from '@/components/Seo'
 import { Container, EmptyState, Shelf, StatStrip } from '@/components/ui'
@@ -16,7 +21,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import React, { useMemo } from 'react'
-import { BsLock } from 'react-icons/bs'
+import { BsLock, BsSlashCircle } from 'react-icons/bs'
 
 export default function ProfilePage() {
 	const router = useRouter()
@@ -44,6 +49,10 @@ export default function ProfilePage() {
 	const watchlist = useMemo(() => sortEntries(entriesForShelf(entries, 'want'), 'recent'), [entries])
 	const banner = useSharpBackdrop(favorites[0] ?? watched[0])
 	const publicCollections = usePublicCollections(profile?.uid)
+	const { blocked } = useSocial()
+	const iBlocked = !!profile && blocked.has(profile.uid)
+	const activityOf = useMemo(() => (profile ? [profile.uid] : []), [profile])
+	const activity = useActivityOf(activityOf, 10)
 
 	if (state.status === 'loading') {
 		return (
@@ -97,8 +106,10 @@ export default function ProfilePage() {
 								@{profile.username}
 								{joined ? `, member since ${joined}` : ''}
 							</Text>
+							<FollowLists uid={profile.uid} />
 						</Stack>
 					</Group>
+					{!isOwner && <ProfileActions profile={profile} />}
 					{isOwner && (
 						<Button component={Link} href="/settings" variant="default">
 							Edit profile
@@ -121,7 +132,15 @@ export default function ProfilePage() {
 					</Stack>
 				)}
 
-				{!canSeeLibrary ? (
+				{iBlocked ? (
+					<div className="mt-12">
+						<EmptyState
+							icon={<BsSlashCircle />}
+							title={`You blocked ${profile.displayName}`}
+							body="Their lists and activity are hidden. Unblock them to see their profile again."
+						/>
+					</div>
+				) : !canSeeLibrary ? (
 					<div className="mt-12">
 						<EmptyState icon={<BsLock />} title="This profile is private" body={`${profile.displayName} keeps their lists to themselves.`} />
 					</div>
@@ -165,8 +184,21 @@ export default function ProfilePage() {
 					</Stack>
 				)}
 
+				{!iBlocked && activity.items.length > 0 && (
+					<section className="mt-11" aria-labelledby="recent-activity">
+						<Title order={3} id="recent-activity" mb={4}>
+							Recent activity
+						</Title>
+						<div>
+							{activity.items.slice(0, 8).map(item => (
+								<ActivityItem key={item.id} item={item} showActor={false} />
+							))}
+						</div>
+					</section>
+				)}
+
 				{/* Public collections were shared on purpose, so they show even when the lists above are private. */}
-				{publicCollections.collections.length > 0 && (
+				{!iBlocked && publicCollections.collections.length > 0 && (
 					<div className="mt-11 pb-6">
 						<Shelf
 							title="Collections"

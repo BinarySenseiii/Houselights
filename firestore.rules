@@ -14,6 +14,11 @@ service cloud.firestore {
     function isImdbId(id) { return id.matches('^tt[0-9]{5,10}$'); }
     function validStatus(s) { return s == null || s in ['want', 'watching', 'watched', 'rewatch']; }
     function optionalString(v, max) { return v == null || (v is string && v.size() <= max); }
+    function boundedString(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    // moderators/{uid} is created by hand in the console; nothing in the app can write it.
+    function isModerator() { return signedIn() && exists(/databases/$(database)/documents/moderators/$(request.auth.uid)); }
+    // owner has blocked other: blocks/{owner}_{other}.
+    function hasBlocked(owner, other) { return exists(/databases/$(database)/documents/blocks/$(owner + '_' + other)); }
 
     // Private account data (email, notification switches): only its owner.
     match /users/{uid} {
@@ -50,7 +55,9 @@ service cloud.firestore {
         }
         function preferenceFor(type) {
           return type in ['review_like', 'review_helpful'] ? 'likes'
-            : (type in ['review_reply', 'reply_reply'] ? 'replies' : 'collections');
+            : (type in ['review_reply', 'reply_reply', 'discussion_comment'] ? 'replies'
+            : (type == 'follow' ? 'follows'
+            : (type == 'mention' ? 'mentions' : 'collections')));
         }
         allow read, delete: if isUser(uid);
         allow update: if isUser(uid)
@@ -60,7 +67,8 @@ service cloud.firestore {
           && request.auth.uid != uid
           && request.resource.data.keys().hasOnly(['type', 'actorUid', 'actorName', 'actorPhoto', 'subject', 'href', 'read', 'createdAt'])
           && request.resource.data.type in ['review_like', 'review_helpful', 'review_reply', 'reply_reply',
-                                            'collection_invite', 'collection_item']
+                                            'collection_invite', 'collection_item', 'follow', 'mention', 'discussion_comment']
+          && !hasBlocked(uid, request.auth.uid)
           && request.resource.data.actorUid == request.auth.uid
           && request.resource.data.read == false
           && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 50
@@ -95,6 +103,13 @@ service cloud.firestore {
         && (request.resource.data.username == resource.data.username
             || (request.resource.data.username is string
                 && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid));
+    }
+
+    // Moderators can clear a reported bio, and nothing else.
+    match /profiles/{uid} {
+      allow update: if isModerator()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bio', 'updatedAt'])
+        && request.resource.data.bio == '';
     }
 
     // usernames/{name} -> { uid }: keeps usernames unique.
@@ -135,6 +150,7 @@ service cloud.firestore {
           || (count == before - 1 && exists(replyPath(id)) && !existsAfter(replyPath(id)))
         );
       }
+      function authorOrModerator() { return get(reviewPath()).data.uid == request.auth.uid || isModerator(); }
       function validContent(d) {
         return d.body is string && d.body.size() >= 10 && d.body.size() <= 4000
           && d.hasSpoilers is bool
@@ -168,11 +184,11 @@ service cloud.firestore {
         // Anyone: the reply counter, in step with the reply created or deleted in the same batch.
         || (changed().hasOnly(['replyCount', 'lastReplyChange']) && replyCounterValid())
       );
-      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isModerator());
 
       // reactions/{uid}: one per person per review. Not on your own review.
       match /reactions/{uid} {
-        allow read: if isUser(uid) || (signedIn() && get(reviewPath()).data.uid == request.auth.uid);
+        allow read: if isUser(uid) || (signedIn() && authorOrModerator());
         allow create, update: if isUser(uid)
           && exists(reviewPath())
           && get(reviewPath()).data.uid != uid
@@ -182,8 +198,8 @@ service cloud.firestore {
           && request.resource.data.helpful is bool
           && countersMatch(uid);
         allow delete: if (isUser(uid) && countersMatch(uid))
-          // The review's author clears reactions when deleting the review.
-          || (signedIn() && get(reviewPath()).data.uid == request.auth.uid && !existsAfter(reviewPath()));
+          // The review's author (or a moderator) clears reactions when deleting the review.
+          || (signedIn() && authorOrModerator() && !existsAfter(reviewPath()));
       }
 
       // replies/{id}: two levels in the app; parentId points at another reply.
@@ -205,19 +221,20 @@ service cloud.firestore {
           && request.resource.data.displayName.size() <= 50
           && (request.resource.data.parentId == null
               || (request.resource.data.parentId is string && exists(replyPath(request.resource.data.parentId))))
+          && !hasBlocked(get(reviewPath()).data.uid, request.auth.uid)
           && replyCountMoves(1);
         allow update: if signedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'deleted', 'updatedAt'])
           && (
             // Blanking a reply that others answered: its author, or the review's author.
             (request.resource.data.deleted == true && request.resource.data.body == ''
-              && (resource.data.uid == request.auth.uid || get(reviewPath()).data.uid == request.auth.uid))
+              && (resource.data.uid == request.auth.uid || authorOrModerator()))
             // Editing your own reply.
             || (resource.data.uid == request.auth.uid && request.resource.data.deleted == false && validBody(request.resource.data))
           );
         allow delete: if signedIn() && (
           ((resource.data.uid == request.auth.uid || get(reviewPath()).data.uid == request.auth.uid) && replyCountMoves(-1))
-          || (get(reviewPath()).data.uid == request.auth.uid && !existsAfter(reviewPath()))
+          || (authorOrModerator() && !existsAfter(reviewPath()))
         );
       }
     }
@@ -240,7 +257,7 @@ service cloud.firestore {
       }
       function countStep() { return request.resource.data.itemCount - resource.data.itemCount; }
 
-      allow read: if canView(resource.data);
+      allow read: if canView(resource.data) || isModerator();
       allow create: if signedIn()
         && request.resource.data.ownerUid == request.auth.uid
         && validCollection(request.resource.data)
@@ -261,7 +278,7 @@ service cloud.firestore {
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['collaborators', 'updatedAt'])
               && request.resource.data.collaborators == resource.data.collaborators.removeAll([request.auth.uid]))
         );
-      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.ownerUid == request.auth.uid || isModerator());
 
       match /items/{movieId} {
         function coll() { return get(collPath()).data; }
@@ -275,7 +292,7 @@ service cloud.firestore {
             && d.note is string && d.note.size() <= 500;
         }
 
-        allow read: if canView(coll());
+        allow read: if canView(coll()) || isModerator();
         allow create: if isMember(coll())
           && isImdbId(movieId)
           && validItem(request.resource.data)
@@ -285,9 +302,156 @@ service cloud.firestore {
           && validItem(request.resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order', 'note', 'updatedAt']);
         allow delete: if (isMember(coll()) && getAfter(collPath()).data.itemCount == coll().itemCount - 1)
-          // The owner empties a collection before deleting it.
-          || (signedIn() && coll().ownerUid == request.auth.uid);
+          // The owner (or a moderator) empties a collection before deleting it.
+          || (signedIn() && (coll().ownerUid == request.auth.uid || isModerator()));
       }
+    }
+
+    match /moderators/{uid} {
+      allow read: if isUser(uid);
+      allow write: if false;
+    }
+
+    // follows/{follower}_{followee}. Counts come from count() queries, so there is nothing to keep in step.
+    match /follows/{id} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['follower', 'followee', 'createdAt'])
+        && request.resource.data.follower == request.auth.uid
+        && request.resource.data.followee is string
+        && request.resource.data.followee != request.auth.uid
+        && id == request.resource.data.follower + '_' + request.resource.data.followee
+        && exists(profilePath(request.resource.data.followee))
+        && !hasBlocked(request.resource.data.followee, request.auth.uid)
+        && request.resource.data.createdAt == request.time;
+      // Unfollow, or remove a follower.
+      // A missing follow can be "deleted" by either side: blocking clears both directions in one batch.
+      allow delete: if signedIn() && (resource == null
+        ? request.auth.uid in id.split('_')
+        : (resource.data.follower == request.auth.uid || resource.data.followee == request.auth.uid));
+    }
+
+    // blocks/{blocker}_{blocked}. Only the blocker sees them.
+    match /blocks/{id} {
+      allow read: if signedIn() && resource.data.blocker == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['blocker', 'blocked', 'createdAt'])
+        && request.resource.data.blocker == request.auth.uid
+        && request.resource.data.blocked is string
+        && request.resource.data.blocked != request.auth.uid
+        && id == request.resource.data.blocker + '_' + request.resource.data.blocked;
+      allow delete: if signedIn() && resource.data.blocker == request.auth.uid;
+    }
+
+    // activity/{id}: what someone did, for their followers' feeds. Written by the person themselves.
+    match /activity/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['actorUid', 'actorName', 'actorPhoto', 'actorUsername', 'type', 'subject', 'image', 'href', 'rating', 'createdAt'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.type in ['review', 'watched', 'favorite', 'collection', 'discussion']
+        && boundedString(request.resource.data.actorName, 1, 50)
+        && boundedString(request.resource.data.actorPhoto, 0, 2000)
+        && boundedString(request.resource.data.subject, 1, 200)
+        && boundedString(request.resource.data.image, 0, 2000)
+        && boundedString(request.resource.data.href, 1, 400) && request.resource.data.href.matches('^/.*')
+        && (request.resource.data.rating == null || (request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 10))
+        && request.resource.data.createdAt == request.time;
+      allow delete: if signedIn() && (resource.data.actorUid == request.auth.uid || isModerator());
+    }
+
+    // discussions/{id}, with comments (blanked, never removed one by one) and one poll vote per person.
+    match /discussions/{did} {
+      function dPath() { return /databases/$(database)/documents/discussions/$(did); }
+      function commentPath(id) { return /databases/$(database)/documents/discussions/$(did)/comments/$(id); }
+      function dChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function validDiscussion(d) {
+        return boundedString(d.title, 5, 120)
+          && boundedString(d.body, 1, 5000)
+          && boundedString(d.authorName, 1, 50)
+          && boundedString(d.authorPhoto, 0, 2000)
+          && (d.movieId == null || isImdbId(d.movieId))
+          && (d.movieTitle == null || boundedString(d.movieTitle, 1, 300))
+          && (d.poll == null || (d.poll is list && d.poll.size() >= 2 && d.poll.size() <= 6))
+          && d.mentions is list && d.mentions.size() <= 10;
+      }
+      function authorOrMod() { return get(dPath()).data.authorUid == request.auth.uid || isModerator(); }
+      function commentCounterValid() {
+        let id = request.resource.data.lastCommentChange;
+        return id is string
+          && request.resource.data.commentCount == resource.data.get('commentCount', 0) + 1
+          && !exists(commentPath(id)) && existsAfter(commentPath(id))
+          && request.resource.data.lastActivityAt == request.time;
+      }
+
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'authorPhoto', 'authorUsername', 'title', 'body', 'movieId', 'movieTitle', 'poll', 'mentions', 'commentCount', 'createdAt', 'lastActivityAt'])
+        && request.resource.data.authorUid == request.auth.uid
+        && validDiscussion(request.resource.data)
+        && request.resource.data.commentCount == 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.lastActivityAt == request.time;
+      allow update: if signedIn() && (
+        (resource.data.authorUid == request.auth.uid
+          && dChanged().hasOnly(['title', 'body', 'mentions', 'updatedAt'])
+          && validDiscussion(request.resource.data))
+        || (dChanged().hasOnly(['commentCount', 'lastCommentChange', 'lastActivityAt']) && commentCounterValid())
+      );
+      allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isModerator());
+
+      match /comments/{cid} {
+        allow read: if true;
+        allow create: if signedIn()
+          && exists(dPath())
+          && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'authorPhoto', 'authorUsername', 'body', 'mentions', 'deleted', 'createdAt'])
+          && request.resource.data.authorUid == request.auth.uid
+          && boundedString(request.resource.data.body, 1, 2000)
+          && boundedString(request.resource.data.authorName, 1, 50)
+          && request.resource.data.mentions is list && request.resource.data.mentions.size() <= 10
+          && request.resource.data.deleted == false
+          && !hasBlocked(get(dPath()).data.authorUid, request.auth.uid)
+          && getAfter(dPath()).data.commentCount == get(dPath()).data.get('commentCount', 0) + 1
+          && getAfter(dPath()).data.lastCommentChange == cid;
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'deleted', 'updatedAt'])
+          && request.resource.data.deleted == true && request.resource.data.body == ''
+          && (resource.data.authorUid == request.auth.uid || authorOrMod());
+        // Only when the whole discussion goes.
+        allow delete: if signedIn() && authorOrMod() && !existsAfter(dPath());
+      }
+
+      match /votes/{uid} {
+        allow read: if true;
+        allow create, update: if isUser(uid)
+          && request.resource.data.keys().hasOnly(['option', 'updatedAt'])
+          && get(dPath()).data.poll != null
+          && request.resource.data.option is int
+          && request.resource.data.option >= 0
+          && request.resource.data.option < get(dPath()).data.poll.size();
+        allow delete: if isUser(uid) || (signedIn() && authorOrMod() && !existsAfter(dPath()));
+      }
+    }
+
+    // reports/{id}: anyone signed in can report; only moderators read and resolve.
+    match /reports/{rid} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['reporterUid', 'targetType', 'targetPath', 'targetOwnerUid', 'href', 'excerpt', 'reason', 'note', 'status', 'createdAt'])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.targetType in ['review', 'reply', 'discussion', 'comment', 'profile', 'collection']
+        && request.resource.data.reason in ['spam', 'harassment', 'spoilers', 'inappropriate', 'other']
+        && boundedString(request.resource.data.targetPath, 3, 300)
+        && request.resource.data.targetOwnerUid is string
+        && boundedString(request.resource.data.href, 1, 400) && request.resource.data.href.matches('^/.*')
+        && boundedString(request.resource.data.excerpt, 0, 280)
+        && boundedString(request.resource.data.note, 0, 500)
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow read: if isModerator();
+      allow update: if isModerator()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt'])
+        && request.resource.data.status in ['dismissed', 'actioned'];
+      allow delete: if isModerator();
     }
   }
 }

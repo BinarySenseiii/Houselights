@@ -3,17 +3,21 @@ import { useReviews } from '@/api/hooks'
 import { RatingBadge } from '@/components/ui'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { initialsOf } from '@/features/profile/types'
-import { ReactionKind, Review, toggleReaction } from '@/features/reviews/firestore'
+import { ReactionKind, Review, deleteReview, reviewHref, toggleReaction } from '@/features/reviews/firestore'
+import ContentMenu from '@/components/social/ContentMenu'
+import { useIsModerator } from '@/features/moderation/useModerator'
+import { useSocial } from '@/features/social/SocialProvider'
 import { REVIEW_SORTS, ReviewSort, sortReviews } from '@/features/reviews/sort'
 import { useMovieReviews, useMyReaction } from '@/features/reviews/useMovieReviews'
 import { queryArgs } from '@/types/movie-types'
 import { convertToReadableDate } from '@/utils'
-import { Anchor, Avatar, Badge, Box, Group, Select, Spoiler, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
+import { Anchor, Avatar, Badge, Box, Group, Menu, Select, Spoiler, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core'
 import Link from 'next/link'
 import React, { ReactNode, useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { BiLinkExternal } from 'react-icons/bi'
-import { BsChatLeft, BsHandThumbsUp, BsHandThumbsUpFill, BsHeart, BsHeartFill } from 'react-icons/bs'
+import { BsChatLeft, BsHandThumbsUp, BsHandThumbsUpFill, BsHeart, BsHeartFill, BsTrash3 } from 'react-icons/bs'
+import { tmdbReviewText } from '@/features/reviews/tmdbText'
 import ReviewReplies from './ReviewReplies'
 
 const SpoilerShield = ({ children }: { children: ReactNode }) => {
@@ -42,9 +46,10 @@ interface ReviewHeaderProps {
 	username?: string | null
 	badge?: ReactNode
 	rating?: number | null
+	menu?: ReactNode
 }
 
-const ReviewHeader = ({ name, avatar, date, username, badge, rating }: ReviewHeaderProps) => (
+const ReviewHeader = ({ name, avatar, date, username, badge, rating, menu }: ReviewHeaderProps) => (
 	<Group spacing="sm" noWrap position="apart" align="flex-start">
 		<Group spacing="sm" noWrap className="min-w-0">
 			<Avatar src={avatar || undefined} radius="xl" size={40} imageProps={{ referrerPolicy: 'no-referrer' }}>
@@ -72,7 +77,10 @@ const ReviewHeader = ({ name, avatar, date, username, badge, rating }: ReviewHea
 				)}
 			</Stack>
 		</Group>
-		{rating ? <RatingBadge value={rating} size="md" /> : null}
+		<Group spacing={6} noWrap>
+			{rating ? <RatingBadge value={rating} size="md" /> : null}
+			{menu}
+		</Group>
 	</Group>
 )
 
@@ -123,6 +131,16 @@ const CommunityReview = ({ review, highlighted }: { review: Review; highlighted:
 	const [showReplies, setShowReplies] = useState(false)
 	const [composing, setComposing] = useState(false)
 	const isMine = review.uid === user?.uid
+	const isModerator = useIsModerator()
+	const moderate = async () => {
+		try {
+			await deleteReview(review.movieId, review.uid)
+			toast.success('Review removed')
+		} catch (err) {
+			console.error(err)
+			toast.error('Could not remove the review.')
+		}
+	}
 
 	const react = async (kind: ReactionKind) => {
 		if (!user) return signIn()
@@ -163,6 +181,25 @@ const CommunityReview = ({ review, highlighted }: { review: Review; highlighted:
 							You
 						</Badge>
 					) : undefined
+				}
+				menu={
+					<ContentMenu
+						label="Review options"
+						noun="review"
+						report={{
+							targetType: 'review',
+							targetPath: `reviews/${review.id}`,
+							targetOwnerUid: review.uid,
+							href: reviewHref(review),
+							excerpt: review.body,
+						}}
+					>
+						{isModerator && !isMine && (
+							<Menu.Item icon={<BsTrash3 size={13} />} color="red" onClick={moderate}>
+								Remove review (moderator)
+							</Menu.Item>
+						)}
+					</ContentMenu>
 				}
 			/>
 			<ReviewBody content={review.body} hasSpoilers={review.hasSpoilers} />
@@ -234,8 +271,9 @@ const MovieReviews = ({ queryArgs, imdbCode }: { queryArgs: queryArgs; imdbCode:
 	const { reviews } = useMovieReviews(imdbCode)
 	const [sort, setSort] = useState<ReviewSort>('newest')
 	const [highlight, setHighlight] = useState<string | null>(null)
-	const sorted = useMemo(() => sortReviews(reviews, sort), [reviews, sort])
-	const total = reviews.length + (tmdb.data?.length ?? 0)
+	const { blocked } = useSocial()
+	const sorted = useMemo(() => sortReviews(reviews.filter(r => !blocked.has(r.uid)), sort), [reviews, sort, blocked])
+	const total = sorted.length + (tmdb.data?.length ?? 0)
 
 	// A notification links to #review-{uid}; reviews arrive after the page, so scroll once they do.
 	useEffect(() => {
@@ -256,7 +294,7 @@ const MovieReviews = ({ queryArgs, imdbCode }: { queryArgs: queryArgs; imdbCode:
 					<Title order={3}>Reviews</Title>
 					{total > 0 && <Text color="dimmed">{total}</Text>}
 				</Group>
-				{reviews.length > 1 && (
+				{sorted.length > 1 && (
 					<Select
 						aria-label="Sort reviews"
 						size="xs"
@@ -286,7 +324,7 @@ const MovieReviews = ({ queryArgs, imdbCode }: { queryArgs: queryArgs; imdbCode:
 										date={review.created_at}
 										rating={review.author_details.rating ?? null}
 									/>
-									<ReviewBody content={review.content} />
+									<ReviewBody content={tmdbReviewText(review.content)} />
 								</Box>
 							))}
 						</>

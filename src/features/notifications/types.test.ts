@@ -4,12 +4,13 @@ import { NOTIFICATION_TYPES, PREFERENCE_FOR, normalisePreferences, notificationT
 describe('notifications', () => {
 	it('has a sentence and a preference for every type', () => {
 		NOTIFICATION_TYPES.forEach(type => {
-			expect(notificationText(type, 'Heat')).toContain('Heat')
+			if (type !== 'follow') expect(notificationText(type, 'Heat')).toContain('Heat')
+			expect(notificationText(type, 'Heat').length).toBeGreaterThan(5)
 			expect(PREFERENCE_FOR[type]).toBeTruthy()
 		})
 	})
 	it('treats missing preferences as on and only false as off', () => {
-		expect(normalisePreferences(undefined)).toEqual({ likes: true, replies: true, collections: true })
-		expect(normalisePreferences({ likes: false, replies: 'no' })).toEqual({ likes: false, replies: true, collections: true })
+		expect(normalisePreferences(undefined)).toEqual({ likes: true, replies: true, collections: true, follows: true, mentions: true })
+		expect(normalisePreferences({ likes: false, replies: 'no' })).toMatchObject({ likes: false, replies: true, mentions: true })
 	})
 })

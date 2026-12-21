@@ -8,6 +8,7 @@ import LibraryActions from '../library/LibraryActions'
 import RatingBadge from '../ui/RatingBadge'
 import MovieCast from './MovieCast'
 import MovieLeftContent from './MovieLeftContent'
+import MovieDiscussions from '../community/MovieDiscussions'
 import MovieRatings from './MovieRatings'
 import MovieReviewForm from './MovieReviewForm'
 import MovieReviews from './MovieReviews'
@@ -86,8 +87,9 @@ const TmdbOnlyMovie = ({ imdbCode, onSnapshot }: { imdbCode: string; onSnapshot?
 						</Spoiler>
 					</Stack>
 					<MovieTabs queryArgs={queryArgs} images={images.data} ytsMovieTitle={movie.title} ytsImages={[]} />
-					<MovieReviewForm movieId={imdbCode} title={movie.title} />
+					<MovieReviewForm movieId={imdbCode} title={movie.title} poster={snapshot.poster} />
 					<MovieReviews queryArgs={queryArgs} imdbCode={imdbCode} />
+					<MovieDiscussions movieId={imdbCode} title={movie.title} />
 				</Stack>
 			</Grid.Col>
 		</Grid>

@@ -1,4 +1,6 @@
 import { slugify } from '@/features/movies/snapshot'
+import { resolveMentions } from '@/features/community/firestore'
+import { removeActivityFor } from '@/features/social/firestore'
 import { actorFrom, sendNotification } from '@/features/notifications/firestore'
 import { Profile } from '@/features/profile/types'
 import { db } from '@/services/firebase'
@@ -138,6 +140,7 @@ export const deleteReview = async (movieId: string, uid: string) => {
 		batch.delete(reviewRef(id))
 		await batch.commit()
 	}
+	await removeActivityFor(uid, 'review', href => href.includes(`id=${movieId}#`))
 }
 
 /** Likes or marks helpful (or undoes it). The reaction and the review's counter change together. */
@@ -192,6 +195,10 @@ export const postReply = async (
 	const input = { subject: review.movieTitle || 'a movie', href: reviewHref(review) }
 	await sendNotification(review.uid, actor, { ...input, type: 'review_reply' })
 	if (parent && parent.uid !== review.uid) await sendNotification(parent.uid, actor, { ...input, type: 'reply_reply' })
+	// Mentions reach anyone named who isn't already told about this reply.
+	const told = new Set([review.uid, parent?.uid])
+	const mentioned = (await resolveMentions(body, user.uid)).filter(uid => !told.has(uid))
+	await Promise.all(mentioned.map(uid => sendNotification(uid, actor, { ...input, type: 'mention', subject: `a reply about ${input.subject}` })))
 }
 
 /** A reply others have answered is blanked rather than removed, so the thread still reads. */
