@@ -4,6 +4,10 @@
 
 Houselights is for planning movie nights with friends. You make a night, invite people, put films on a shortlist, vote, and then watch together in a screening room that keeps everyone's playback in sync.
 
+**Live site:** [houselights-kappa.vercel.app](https://houselights-kappa.vercel.app)
+
+**Contents:** [What it does](#what-it-does) · [Stack](#stack) · [Getting started](#getting-started) · [Film assistant](#film-assistant) · [Ludo](#ludo) · [Deploying](#deploying) · [Scripts](#scripts) · [Project layout](#project-layout) · [License](#license)
+
 ## What it does
 
 - **Movie nights.** Make a night with a name, a date and a note. Invite friends by username or with a shareable link that lasts two weeks. The host can edit or delete the night, and guests can leave.
@@ -17,10 +21,12 @@ Houselights is for planning movie nights with friends. You make a night, invite 
   Playback stays in sync, and the host can let everyone play and pause. Anyone can ask the room to pause with an "I'm going AFK" vote.
 
 - **Film assistant.** In the screening room, anyone can ask about the film: who a character is, what's happened so far, why something matters. It answers privately, keeps to what happens before the current playback time and says when it isn't sure. It runs on free, open models through Groq's free tier (see [Film assistant](#film-assistant)).
+- **Ludo.** Each night has a Ludo table for 2 to 4 friends while you wait for the film or during it. The dice and moves are run on the server so nobody can cheat. Others can watch, everyone can send quick reactions, and a rematch starts when everyone votes for one (see [Ludo](#ludo)).
 - **Chat.** Every night has a live chat with text, stickers, GIFs (from KLIPY) and voice notes.
 - **Alerts.** Notification sounds and desktop notifications cover invitations, messages and AFK votes. An in-app bell holds movie-night updates.
 - **Accounts.** Sign in with Google or with email and password. There's email verification, password reset and a username for invitations.
-- **Light and dark themes.** The screening room stays dark either way. A red marker scribble plays between pages.
+- **Light and dark themes.** The screening room stays dark either way.
+- **Page transitions.** Moving between pages, a red marker scribbles out the old page, then an eraser rubs the red away to uncover the new one. It's skipped for anyone who has reduced motion turned on.
 
 Houselights doesn't host or stream films itself. Film data comes from TMDB and "where to watch" data from JustWatch through TMDB.
 
@@ -34,6 +40,7 @@ Houselights doesn't host or stream films itself. Film data comes from TMDB and "
   - lucide icons
 - **Data and forms:**
   - Firebase Authentication and Cloud Firestore
+  - Firebase Admin SDK on the server, for Ludo
   - TanStack Query
   - Zod 4
   - React Hook Form
@@ -151,20 +158,47 @@ Each movie night has one Ludo table for 2 to 4 people. Open it from the night pa
 
 **Rules.** A 6 to leave base, a 6 earns another roll, exact rolls to reach home, and no captures on starred or start squares. The table host can switch on or off: three 6s in a row lose the turn, capturing earns another roll, reaching home earns another roll. Turns last 15, 30 or 60 seconds; when one runs out, it passes, and anyone who misses three turns in a row leaves the table. The first player with all four pieces home wins.
 
+**Playing.** One table per night. Closing the panel or the page doesn't reset it, so you can come back to the same game. The host picks 2, 3 or 4 players and the rules, and the settings lock once the game starts. Anyone can copy an invite link from the lobby. People who don't take a seat watch the game as it happens, and everyone can send a quick reaction (😂 😭 🔥 😮 👏 💀). When someone wins, the table shows the final standings and starts a rematch once every player votes for one. The host can also end the game for everyone.
+
 **Setup** (free):
 
-1. In the Firebase console, open Project settings → Service accounts and click **Generate new private key**. A JSON file downloads. Treat it like a password.
-2. Add its whole contents as one environment variable, locally in `.env.local` and in Vercel (Production and Preview):
+1. In the Firebase console, open Project settings → Service accounts and click **Generate new private key**. A JSON file downloads. Treat it like a password and never commit it.
+2. Turn the file into one line, which is the safest way to paste it into an environment variable. This copies a base64 version to your clipboard:
 
-   ```bash
-   FIREBASE_SERVICE_ACCOUNT={"type":"service_account","project_id":"...", ...}
+   ```powershell
+   # Windows (PowerShell)
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\key.json")) | Set-Clipboard
    ```
 
-   A base64-encoded copy of the file also works.
+   ```bash
+   # macOS
+   base64 -i path/to/key.json | pbcopy
+   ```
 
-3. Publish `firestore.rules`, then redeploy or restart `pnpm dev`.
+3. Add it locally in `.env.local`, and in Vercel under Settings → Environment Variables (Production and Preview):
+
+   ```bash
+   FIREBASE_SERVICE_ACCOUNT=paste-the-value-here
+   ```
+
+   The raw JSON on a single line works too.
+
+4. Publish `firestore.rules`, then redeploy. Locally, `pnpm dev` picks the key up without a restart.
+
+To check it, open `/api/games/ludo`: it answers `"configured": true` once the key is found.
 
 Without the key, the Ludo panel says it isn't switched on yet. Game sounds are made in the browser, can be turned off (each person's choice is remembered) and stay muted while the film plays.
+
+## Deploying
+
+Houselights runs on Vercel. Each push to `main` deploys to production, and other branches get preview deployments.
+
+1. Import the repo in Vercel. The framework (Next.js) and pnpm are picked up automatically.
+2. Add the [environment variables](#environment-variables) under Settings → Environment Variables. Set `NEXT_PUBLIC_SITE_URL` to the site's address.
+3. Add the Vercel domain under Firebase Authentication → Settings → Authorized domains, or Google sign-in won't work there.
+4. Publish `firestore.rules` whenever it changes.
+
+Environment variable changes only apply to new deployments, so redeploy after adding or changing one.
 
 ## Scripts
 
@@ -189,17 +223,17 @@ src/
     (site)/             public pages: landing, discover, film pages, invite links
     (auth)/             sign in, sign up, forgot password
     (app)/              signed-in pages: nights, a night, its screening room, settings
-    api/                route handlers: film search, film details, KLIPY, film assistant
+    api/                route handlers: film search, film details, KLIPY, film assistant, Ludo
   components/
     ui/                 shadcn/ui primitives
     brand/              logo and the red marker scribbles
     layout/             header, footer, theme toggle, page transitions
     marketing/          landing page sections
     movie/              film cards, discovery controls, suggest-to-a-night
-    movie-night/        dashboard, night page, shortlist, guests, invites, chat, screening room
+    movie-night/        dashboard, night page, shortlist, guests, invites, chat, screening room, Ludo
     settings/           settings sections
   features/             domain logic, Firestore access and hooks, by feature
-    auth/ profile/ movies/ movie-night/ notifications/ alerts/ assistant/
+    auth/ profile/ movies/ movie-night/ notifications/ alerts/ assistant/ ludo/
   server/               server-only modules: TMDB, KLIPY, the AI model, Ludo, Firebase admin, token checks, rate limits, invite previews
   lib/                  env parsing, Firebase client, utilities
 ```
