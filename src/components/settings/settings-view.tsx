@@ -32,7 +32,7 @@ function Section({
 
 export function SettingsView() {
 	return (
-		<div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+		<div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
 			<h1 className="text-5xl sm:text-6xl">Settings</h1>
 			<Section id="profile" title="Profile" description="What people see in your movie nights.">
 				<ProfileSettings />

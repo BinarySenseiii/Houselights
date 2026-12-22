@@ -90,13 +90,13 @@ export function GuestList({ night, role }: { night: Night; role: NightRole }) {
 			<CardHeader>
 				<CardTitle className="font-display text-3xl">Who’s coming</CardTitle>
 			</CardHeader>
-			<CardContent className="space-y-5">
-				<ul className="-my-2 divide-y">
+			<CardContent className="space-y-4">
+				<ul className="-mt-2 divide-y">
 					{night.members.map(uid => row(uid, false))}
 					{night.invited.map(uid => row(uid, true))}
 				</ul>
 				{can(role, 'manage-guests') && (
-					<form onSubmit={invite}>
+					<form onSubmit={invite} className="mt-4">
 						<Field data-invalid={!!error}>
 							<div className="flex gap-2">
 								<InputGroup>

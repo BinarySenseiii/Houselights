@@ -5,7 +5,7 @@ export function SiteFooter() {
 	return (
 		<footer className="border-t">
 			<div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1fr_auto] lg:px-8">
-				<div className="max-w-md space-y-3">
+				<div className="max-w-2xl space-y-3">
 					<Logo />
 					<p className="text-sm text-muted-foreground">
 						Movie nights with friends, wherever everyone is. Lights down, friends in.
