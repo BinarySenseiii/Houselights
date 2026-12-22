@@ -13,10 +13,8 @@ const THEMES = [
 	{ value: 'system', label: 'Match my device', icon: Monitor },
 ] as const
 
-/** Light, dark, or whatever the device uses. The screening room is always dark. */
 export function AppearanceSettings() {
 	const { theme, setTheme } = useTheme()
-	// The theme is only known in the browser; show nothing selected until then rather than the wrong one.
 	const mounted = useSyncExternalStore(
 		subscribe,
 		() => true,

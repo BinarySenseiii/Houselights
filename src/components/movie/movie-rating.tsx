@@ -2,7 +2,6 @@ import { Star } from 'lucide-react'
 import { formatRating } from '@/features/movies/movie'
 import { cn } from '@/lib/utils'
 
-/** TMDB's audience score with a marquee-bulb star; nothing when too few people have rated it. */
 export function MovieRating({
 	rating,
 	voteCount,

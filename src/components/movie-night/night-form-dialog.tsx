@@ -23,15 +23,16 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
-import { useAuth } from '@/features/auth/auth-provider'
 import {
+	combineDateTime,
 	DEFAULT_NIGHT_TIME,
 	NIGHT_DESCRIPTION_MAX,
 	NIGHT_TITLE_MAX,
-	combineDateTime,
+	nightHref,
 	splitDateTime,
 } from '@/features/movie-night/logic'
-import { createNight, nightHref, updateNight, type Night } from '@/features/movie-night/night-repository'
+import { createNight, type Night } from '@/features/movie-night/night-repository'
+import { useMe, useNightActions } from '@/features/movie-night/use-night-actions'
 
 const schema = z.object({
 	title: z
@@ -48,7 +49,6 @@ type Values = z.infer<typeof schema>
 
 const empty: Values = { title: '', description: '', day: null, time: '' }
 
-/** Plan a new movie night, or edit one you host: name, date and time (both optional), and a note. */
 export function NightFormDialog({
 	open,
 	onOpenChange,
@@ -58,7 +58,8 @@ export function NightFormDialog({
 	onOpenChange: (open: boolean) => void
 	night?: Night
 }) {
-	const { user, profile } = useAuth()
+	const me = useMe()
+	const actions = useNightActions(night ?? null)
 	const { navigate } = usePageTransition()
 	const [calendarOpen, setCalendarOpen] = useState(false)
 	const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: empty })
@@ -74,19 +75,15 @@ export function NightFormDialog({
 	}, [open, night, form])
 
 	const onSubmit = form.handleSubmit(async values => {
-		if (!user) return
+		if (!me) return
 		const scheduledAt = combineDateTime(values.day, values.time)
 		try {
 			if (night) {
-				await updateNight(
-					night.id,
-					{ title: values.title, description: values.description, scheduledAt },
-					night.inviteCode,
-				)
+				await actions?.details.update({ title: values.title, description: values.description, scheduledAt })
 				toast.success('Saved')
 				onOpenChange(false)
 			} else {
-				const id = await createNight(user, profile, {
+				const id = await createNight(me, {
 					title: values.title,
 					description: values.description,
 					scheduledAt,

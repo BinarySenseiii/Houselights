@@ -2,7 +2,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { initialsOf } from '@/features/profile/profile'
 import { cn } from '@/lib/utils'
 
-/** A person's photo, or their initials on a warm velvet chip when there's no photo. */
 export function UserAvatar({
 	name,
 	photo,

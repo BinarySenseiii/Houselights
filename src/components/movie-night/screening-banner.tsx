@@ -2,16 +2,16 @@ import { Clapperboard } from 'lucide-react'
 import { Link } from '@/components/layout/page-transition'
 import { Button } from '@/components/ui/button'
 import { type WatchSource } from '@/features/movie-night/playback'
+import { can, type NightRole } from '@/features/movie-night/night-roles'
 
-/** The way into the screening room, saying whether something is showing. */
 export function ScreeningBanner({
 	nightId,
 	source,
-	isHost,
+	role,
 }: {
 	nightId: string
 	source: WatchSource | null
-	isHost: boolean
+	role: NightRole
 }) {
 	return (
 		<div className="flex flex-col gap-4 rounded-xl border bg-card p-5 sm:flex-row sm:items-center">
@@ -29,7 +29,7 @@ export function ScreeningBanner({
 				<p className="text-sm text-muted-foreground">
 					{source
 						? 'The film is on. Join to watch in sync and chat.'
-						: isHost
+						: can(role, 'start-screening')
 							? 'Play a video link or a YouTube film in sync, or start a countdown for everyone’s own streaming service.'
 							: 'When the host starts the film, you’ll watch it here in sync with everyone.'}
 				</p>

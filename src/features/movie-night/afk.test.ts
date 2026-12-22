@@ -25,12 +25,11 @@ describe('AFK vote outcome', () => {
 	it('ends early once a majority is certain', () => {
 		expect(decide(vote({ yes: ['a', 'b', 'c'] }), during)).toBe('pause')
 		expect(decide(vote({ no: ['b', 'c', 'd'] }), during)).toBe('continue')
-		// Two each with nobody left to vote: a tie keeps playing.
 		expect(decide(vote({ yes: ['a', 'b'], no: ['c', 'd'] }), during)).toBe('continue')
 	})
 	it('counts only the people who voted when time runs out', () => {
-		expect(decide(vote(), after)).toBe('pause') // 1 yes, 3 silent
-		expect(decide(vote({ no: ['b'] }), after)).toBe('continue') // 1–1 tie
+		expect(decide(vote(), after)).toBe('pause')
+		expect(decide(vote({ no: ['b'] }), after)).toBe('continue')
 		expect(decide(vote({ yes: ['a', 'c'], no: ['b'] }), after)).toBe('pause')
 	})
 	it('settles a solo viewer straight away', () => {

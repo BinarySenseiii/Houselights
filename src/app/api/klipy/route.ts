@@ -3,10 +3,6 @@ import { serverEnv } from '@/server/env'
 import { bearerToken, verifyIdToken } from '@/server/firebase-auth'
 import { KlipyError, searchKlipy, type KlipyType } from '@/server/klipy'
 
-/**
- * GET /api/klipy?type=gifs|stickers&q=…&page=… (no q: trending). Signed-in people only, using their
- * Firebase ID token, so nobody else can spend the KLIPY key's quota. The key never leaves the server.
- */
 export async function GET(request: NextRequest) {
 	const headers = { 'Cache-Control': 'private, no-store' }
 	const key = serverEnv.KLIPY_API_KEY

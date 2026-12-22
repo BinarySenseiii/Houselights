@@ -1,8 +1,3 @@
-/**
- * Movies as Houselights shows them: TMDB's data trimmed to what the pages use. Shared by the server (which
- * fetches) and the browser (which renders and suggests).
- */
-
 export interface MovieSummary {
 	id: number
 	title: string
@@ -11,7 +6,6 @@ export interface MovieSummary {
 	overview: string
 	posterPath: string | null
 	backdropPath: string | null
-	/** TMDB's 0–10 audience score. */
 	rating: number
 	voteCount: number
 	genreIds: number[]
@@ -48,9 +42,7 @@ export interface MovieDetails extends MovieSummary {
 	genres: Genre[]
 	cast: CastMember[]
 	directors: string[]
-	/** A YouTube key for the official trailer, if TMDB has one. */
 	trailerKey: string | null
-	/** Where to watch, by two-letter region code (JustWatch data via TMDB). */
 	providers: Record<string, RegionProviders>
 	similar: MovieSummary[]
 	imdbId: string | null
@@ -76,8 +68,6 @@ export const isMovieListKind = (value: unknown): value is MovieListKind =>
 	typeof value === 'string' &&
 	['trending-day', 'trending-week', 'popular', 'top-rated', 'now-playing', 'upcoming'].includes(value)
 
-// --- Images ----------------------------------------------------------------------------------------------------
-
 const IMAGE_BASE = 'https://image.tmdb.org/t/p'
 export type PosterSize = 'w92' | 'w154' | 'w185' | 'w342' | 'w500' | 'w780'
 export type BackdropSize = 'w300' | 'w780' | 'w1280' | 'original'
@@ -89,8 +79,6 @@ export const backdropUrl = (path: string | null, size: BackdropSize = 'w1280') =
 export const profileUrl = (path: string | null) => (path ? `${IMAGE_BASE}/w185${path}` : null)
 export const logoUrl = (path: string | null) => (path ? `${IMAGE_BASE}/w92${path}` : null)
 
-// --- Formatting ------------------------------------------------------------------------------------------------
-
 export const formatRuntime = (minutes: number | null) => {
 	if (!minutes) return null
 	const h = Math.floor(minutes / 60)
@@ -98,7 +86,6 @@ export const formatRuntime = (minutes: number | null) => {
 	return h ? `${h}h ${m}m` : `${m}m`
 }
 
-/** "7.8" with one decimal, or null when too few people have rated it to mean anything. */
 export const formatRating = (rating: number, voteCount: number) =>
 	voteCount >= 10 && rating > 0 ? rating.toFixed(1) : null
 

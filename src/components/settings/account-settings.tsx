@@ -10,7 +10,6 @@ import { Spinner } from '@/components/ui/spinner'
 import { useAuth } from '@/features/auth/auth-provider'
 import { authErrorMessage } from '@/features/auth/auth-errors'
 
-/** The email you sign in with, its verification, your password and signing out. */
 export function AccountSettings() {
 	const { user, usesPassword, resendVerification, sendPasswordReset, signOut } = useAuth()
 	const { navigate } = usePageTransition()

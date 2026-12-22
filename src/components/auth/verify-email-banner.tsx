@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/auth-provider'
 import { authErrorMessage } from '@/features/auth/auth-errors'
 
-/** A reminder for email sign-ups who haven't clicked the link yet. Google accounts are already verified. */
 export function VerifyEmailBanner() {
 	const { user, usesPassword, resendVerification, refreshUser } = useAuth()
 	const [hidden, setHidden] = useState(false)

@@ -7,15 +7,10 @@ import { Spinner } from '@/components/ui/spinner'
 import { WAVE_MAX, formatDuration } from '@/features/movie-night/chat-media'
 import { cn } from '@/lib/utils'
 
-// One voice note plays at a time: starting another pauses this one.
 let playing: HTMLAudioElement | null = null
 
 type Status = 'idle' | 'loading' | 'playing' | 'paused' | 'error'
 
-/**
- * A voice note: play/pause, a waveform that fills as it plays (click it or use the arrow keys to jump), and
- * the time. The audio is fetched on the first press of play, then kept for this visit.
- */
 export function VoicePlayer({
 	duration,
 	wave,
@@ -32,7 +27,6 @@ export function VoicePlayer({
 	const [status, setStatus] = useState<Status>('idle')
 	const [position, setPosition] = useState(0)
 
-	// While playing, follow the audio's clock every frame so the progress bar moves smoothly.
 	useEffect(() => {
 		if (status !== 'playing') return
 		let frame = 0

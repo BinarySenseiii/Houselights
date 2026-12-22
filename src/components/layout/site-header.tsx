@@ -14,10 +14,6 @@ import { useAuth } from '@/features/auth/auth-provider'
 import { cn } from '@/lib/utils'
 import { NAV_LINKS, isActive } from './nav-links'
 
-/**
- * The header on every page. It shows the app's sections when you're signed in, and sign-in links when not.
- * The shell is prerendered; which link is active streams in once the address is known.
- */
 export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
 	return (
 		<Suspense fallback={<HeaderContent overlay={overlay} pathname="" />}>

@@ -14,7 +14,6 @@ import { markAllRead, markNotificationRead } from '@/features/notifications/noti
 import { useNotifications } from '@/features/notifications/use-notifications'
 import { cn } from '@/lib/utils'
 
-/** Invitations, picks and joins for your movie nights. */
 export function NotificationBell() {
 	const { user } = useAuth()
 	const { items } = useNotifications()

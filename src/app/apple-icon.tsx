@@ -3,7 +3,6 @@ import { ImageResponse } from 'next/og'
 export const size = { width: 180, height: 180 }
 export const contentType = 'image/png'
 
-/** The home-screen icon: the bulb mark on velvet, without rounded corners (iOS adds its own). */
 export default function AppleIcon() {
 	return new ImageResponse(
 		<div

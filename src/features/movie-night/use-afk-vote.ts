@@ -36,12 +36,9 @@ const toVote = (d: Record<string, unknown> | undefined): AfkVote | null =>
 			}
 		: null
 
-// Firestore checks the deadline with its own clock, so a little slack avoids asking a moment too early.
 const DEADLINE_SLACK_MS = 750
-// The person who started the vote settles it first; everyone else steps in if they're gone.
 const BACKUP_DELAY_MS = 1500
 
-/** The room's AFK vote: live state, starting one, voting, and settling it when the answer is known. */
 export const useAfkVote = (nightId: string | undefined, enabled: boolean, serverNow: () => number) => {
 	const { user, profile } = useAuth()
 	const [vote, setVote] = useState<AfkVote | null>(null)
@@ -84,7 +81,6 @@ export const useAfkVote = (nightId: string | undefined, enabled: boolean, server
 		[nightId, user],
 	)
 
-	/** Closes the vote and, if it passed, pauses the screening in the same write. */
 	const settle = useCallback(async () => {
 		if (!nightId || !user || settling.current) return
 		settling.current = true
@@ -111,14 +107,12 @@ export const useAfkVote = (nightId: string | undefined, enabled: boolean, server
 				}
 			})
 		} catch (err) {
-			// Someone else settled it first, or the server's clock hasn't reached the deadline: the next tick retries.
 			console.warn('AFK vote not settled yet', err)
 		} finally {
 			settling.current = false
 		}
 	}, [nightId, user, serverNow])
 
-	// Once a second: has the open vote got an answer? Its starter settles it; others step in a moment later.
 	const knownSince = useRef<number | null>(null)
 	useEffect(() => {
 		knownSince.current = null

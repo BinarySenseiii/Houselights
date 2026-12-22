@@ -2,17 +2,15 @@
 
 import { Search, X } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { MOVIE_LISTS, type Genre } from '@/features/movies/movie'
 import { cn } from '@/lib/utils'
 
-/**
- * Search, lists and genres for Discover. Everything lives in the address (?q=, ?list=, ?genre=), so results
- * can be shared and the back button works.
- */
+const SEARCH_DELAY_MS = 350
+
 export function DiscoverControls({ genres }: { genres: Genre[] }) {
 	const router = useRouter()
 	const pathname = usePathname()
@@ -32,14 +30,15 @@ export function DiscoverControls({ genres }: { genres: Genre[] }) {
 		startTransition(() => router.replace(`${pathname}${sp.size ? `?${sp}` : ''}`, { scroll: false }))
 	}
 
-	// Search a moment after typing stops.
-	useEffect(() => {
-		const current = params.get('q') ?? ''
-		if (q.trim() === current) return
-		const t = window.setTimeout(() => update({ q: q.trim() || null, genre: null }), 350)
-		return () => window.clearTimeout(t)
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [q])
+	const typing = useRef<number | undefined>(undefined)
+	useEffect(() => () => window.clearTimeout(typing.current), [])
+	const search = (value: string) => {
+		setQ(value)
+		window.clearTimeout(typing.current)
+		typing.current = window.setTimeout(() => {
+			if (value.trim() !== (params.get('q') ?? '')) update({ q: value.trim() || null, genre: null })
+		}, SEARCH_DELAY_MS)
+	}
 
 	const searching = !!(params.get('q') ?? '').trim()
 
@@ -50,7 +49,7 @@ export function DiscoverControls({ genres }: { genres: Genre[] }) {
 				<InputGroupInput
 					type="search"
 					value={q}
-					onChange={e => setQ(e.target.value)}
+					onChange={e => search(e.target.value)}
 					placeholder="Search any film by title"
 					aria-label="Search films"
 					className="text-base"
@@ -58,7 +57,7 @@ export function DiscoverControls({ genres }: { genres: Genre[] }) {
 				/>
 				{q && (
 					<InputGroupAddon align="inline-end">
-						<InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => setQ('')}>
+						<InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => search('')}>
 							<X />
 						</InputGroupButton>
 					</InputGroupAddon>

@@ -1,6 +1,5 @@
 import { type Timestamp } from 'firebase/firestore'
 
-/** profiles/{uid}: everything another visitor may see about a user. Email lives in users/{uid}. */
 export interface Profile {
 	uid: string
 	displayName: string
@@ -42,7 +41,6 @@ const RESERVED = new Set([
 
 export const normaliseUsername = (value: string) => value.trim().toLowerCase()
 
-/** Returns an error message, or null when the username can be claimed. */
 export const validateUsername = (value: string): string | null => {
 	const name = normaliseUsername(value)
 	if (name.length < 3) return 'Use at least 3 characters.'

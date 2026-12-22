@@ -13,20 +13,20 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/features/auth/auth-provider'
 import { groupNights } from '@/features/movie-night/night-groups'
-import { acceptInvite, declineInvite, nightHref, type Night } from '@/features/movie-night/night-repository'
+import { nightHref } from '@/features/movie-night/logic'
+import { nightActions, type Night } from '@/features/movie-night/night-repository'
+import { useMe } from '@/features/movie-night/use-night-actions'
 import { useMyNights } from '@/features/movie-night/use-nights'
 
-/** Your movie nights: invitations to answer, what's coming up, what's still being planned, and past nights. */
 export function NightsDashboard() {
-	const { user, profile } = useAuth()
+	const { profile } = useAuth()
+	const me = useMe()
 	const { nights, invites, loading, error } = useMyNights()
 	const params = useSearchParams()
 	const { navigate } = usePageTransition()
 	const [busy, setBusy] = useState<string | null>(null)
 	const groups = useMemo(() => groupNights(nights), [nights])
 
-	// /nights?new=1 opens the planner straight away (from "Host a movie night" elsewhere), including when
-	// it's clicked while already here.
 	const wantsNew = params.get('new') === '1'
 	const [creating, setCreating] = useState(wantsNew)
 	const [sawNew, setSawNew] = useState(wantsNew)
@@ -36,20 +36,20 @@ export function NightsDashboard() {
 	}
 	const changeCreating = (open: boolean) => {
 		setCreating(open)
-		// Closing drops ?new=1, so a reload doesn't open it again.
 		if (!open && wantsNew) window.history.replaceState(null, '', '/nights')
 	}
 
 	const answer = async (night: Night, accept: boolean) => {
-		if (!user) return
+		if (!me) return
+		const guests = nightActions(night, me).guests
 		setBusy(night.id)
 		try {
 			if (accept) {
-				await acceptInvite(night.id, user.uid)
+				await guests.accept()
 				toast.success(`You’re in for ${night.title}`)
 				navigate(nightHref(night.id))
 			} else {
-				await declineInvite(night.id, user.uid)
+				await guests.decline()
 				toast.success('Invitation declined')
 			}
 		} catch (err) {

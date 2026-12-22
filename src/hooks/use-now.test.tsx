@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useNow } from './use-now'
@@ -18,7 +17,6 @@ describe('useNow', () => {
 	})
 
 	it('does not loop when the clock moves between renders', () => {
-		// Real time moves on every call; a resubscribe on each render would reset the clock and re-render forever.
 		let t = 1_000_000
 		const spy = vi.spyOn(Date, 'now').mockImplementation(() => (t += 7))
 		const { result, rerender } = renderHook(() => useNow(2000))

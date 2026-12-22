@@ -37,6 +37,5 @@ export type SignInValues = z.infer<typeof signInSchema>
 export type SignUpValues = z.input<typeof signUpSchema>
 export type ResetValues = z.infer<typeof resetSchema>
 
-/** The settings form: the same name and username rules as signing up. */
 export const profileSchema = signUpSchema.pick({ name: true, username: true })
 export type ProfileValues = z.input<typeof profileSchema>

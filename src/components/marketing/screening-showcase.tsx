@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 import { Coffee, Mic, Pause, Volume2 } from 'lucide-react'
 import Image from 'next/image'
 import { Circled } from '@/components/brand/scribble'
@@ -23,7 +22,6 @@ const FEATURES = [
 	},
 ]
 
-/** The screening room, drawn as a still: a film frame in sync, an AFK vote, and the chat beside it. */
 export function ScreeningShowcase({ movie }: { movie: MovieSummary | null }) {
 	const backdrop = movie ? backdropUrl(movie.backdropPath, 'w1280') : null
 	return (

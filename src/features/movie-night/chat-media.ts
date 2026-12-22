@@ -1,11 +1,5 @@
-/**
- * Stickers, GIFs and voice notes in movie-night chat: the shapes stored on a message, the built-in sticker
- * pack, and the small pure helpers the pickers, the recorder and the alerts share.
- */
-
 export type MessageKind = 'text' | 'sticker' | 'gif' | 'voice'
 
-/** A sticker: from the built-in animated pack (Google's Noto Animated Emoji) or from a KLIPY search. */
 export interface StickerMedia {
 	source: 'noto' | 'klipy'
 	url: string
@@ -14,7 +8,6 @@ export interface StickerMedia {
 	alt: string
 }
 
-/** A GIF from KLIPY: an MP4 for playback (a fraction of a GIF's size), a still poster and an animated WebP fallback. */
 export interface GifMedia {
 	mp4: string
 	webp: string
@@ -24,24 +17,18 @@ export interface GifMedia {
 	alt: string
 }
 
-/** A voice note. The audio lives in nights/{id}/voice/{voiceId}; the message carries what the player shows. */
 export interface VoiceMedia {
 	voiceId: string
-	/** Seconds, to one decimal place. */
 	duration: number
-	/** Loudness bars, each 0..15, for the waveform. */
 	wave: number[]
 	mime: string
 }
 
 export const VOICE_MAX_SECONDS = 120
-/** A Firestore document holds at most 1 MiB; the audio stays well under it. */
 export const VOICE_MAX_BYTES = 900_000
 export const VOICE_MIN_SECONDS = 0.5
 export const WAVE_BARS = 40
 export const WAVE_MAX = 15
-
-// --- Built-in stickers -------------------------------------------------------------------------------------
 
 export interface StickerPackItem {
 	codepoint: string
@@ -63,7 +50,6 @@ const pack = (list: string) =>
 			return { codepoint, name: name.replace(/-/g, ' ') }
 		})
 
-/** Hand-picked from Noto Animated Emoji (CC BY 4.0) for watching movies together. */
 export const STICKER_PACK: StickerCategory[] = [
 	{
 		id: 'reactions',
@@ -119,16 +105,12 @@ export const notoSticker = (item: StickerPackItem): StickerMedia => ({
 	alt: item.name,
 })
 
-/** "popcorn sticker", without doubling titles that already end in "sticker". */
 export const stickerLabel = (alt: string) => {
 	const name = alt.trim()
 	if (!name) return 'Sticker'
 	return /\bstickers?$/i.test(name) ? name : `${name} sticker`
 }
 
-// --- Where media may come from ------------------------------------------------------------------------------
-
-// Mirrored in firestore.rules: a message can only point at these hosts.
 const NOTO_URL = /^https:\/\/fonts\.gstatic\.com\/s\/e\/notoemoji\/latest\/[0-9a-f_]+\/512\.(webp|gif)$/
 const KLIPY_URL = /^https:\/\/static\.klipy\.com\/[A-Za-z0-9._\-/]+\.(gif|webp|jpg|jpeg|png|mp4|webm)$/
 
@@ -136,15 +118,11 @@ export const isNotoUrl = (url: string) => NOTO_URL.test(url)
 export const isKlipyUrl = (url: string) => url.length <= 500 && KLIPY_URL.test(url)
 export const isStickerUrl = (url: string) => isNotoUrl(url) || isKlipyUrl(url)
 
-// --- Voice notes ---------------------------------------------------------------------------------------------
-
-/** m:ss, rounding down, as voice-note players show it. */
 export const formatDuration = (seconds: number) => {
 	const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
 	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-// Recording formats in order of preference: Opus in WebM (Chrome, Edge, Firefox), AAC in MP4 (Safari).
 const RECORDER_TYPES = [
 	'audio/webm;codecs=opus',
 	'audio/webm',
@@ -153,17 +131,12 @@ const RECORDER_TYPES = [
 	'audio/ogg;codecs=opus',
 ]
 
-/** The first recording format the browser supports, or '' to let it choose. */
 export const pickRecorderMime = (isSupported: (type: string) => boolean) =>
 	RECORDER_TYPES.find(t => isSupported(t)) ?? ''
 
 const VOICE_MIME = /^audio\/(webm|mp4|ogg|aac|mpeg)(;[a-z0-9=.,\- ]*)?$/i
 export const isVoiceMime = (mime: string) => mime.length <= 60 && VOICE_MIME.test(mime)
 
-/**
- * Turns loudness samples (0..1, taken while recording) into a fixed number of bars, 0..WAVE_MAX, scaled to the
- * loudest moment so quiet recordings still show a shape.
- */
 export const toWave = (levels: number[], bars = WAVE_BARS): number[] => {
 	if (levels.length === 0) return Array(bars).fill(1)
 	const averages = Array.from({ length: bars }, (_, i) => {
@@ -182,8 +155,6 @@ export const isValidWave = (wave: unknown): wave is number[] =>
 	wave.length <= 64 &&
 	wave.every(v => Number.isInteger(v) && v >= 0 && v <= WAVE_MAX)
 
-// --- Text for notifications and previews ---------------------------------------------------------------------
-
 export interface MessageLike {
 	kind?: MessageKind
 	body?: string
@@ -193,7 +164,6 @@ export interface MessageLike {
 export const kindOf = (m: MessageLike): MessageKind =>
 	m.kind === 'sticker' || m.kind === 'gif' || m.kind === 'voice' ? m.kind : 'text'
 
-/** One line describing a message, for alerts: the text itself, or what was sent. */
 export const messagePreview = (m: MessageLike) => {
 	switch (kindOf(m)) {
 		case 'sticker':

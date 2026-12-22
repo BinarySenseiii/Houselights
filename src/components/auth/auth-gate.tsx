@@ -5,10 +5,6 @@ import { usePageTransition } from '@/components/layout/page-transition'
 import { Spinner } from '@/components/ui/spinner'
 import { useAuth } from '@/features/auth/auth-provider'
 
-/**
- * Pages that need an account. Signed-out visitors go to sign-in and come back here afterwards. Security is
- * Firestore's rules; this only decides what to show.
- */
 export function AuthGate({ children }: { children: ReactNode }) {
 	const { status } = useAuth()
 	const { navigate } = usePageTransition()

@@ -13,12 +13,14 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/user/user-avatar'
 import { useAuth } from '@/features/auth/auth-provider'
-import { cancelInvite, inviteToNight, removeMember, type Night } from '@/features/movie-night/night-repository'
+import { type Night } from '@/features/movie-night/night-repository'
 import { useProfiles } from '@/features/movie-night/use-nights'
+import { can, roleIn, type NightRole } from '@/features/movie-night/night-roles'
+import { useNightActions } from '@/features/movie-night/use-night-actions'
 
-/** Who's coming: members, pending invitations, inviting by username, and the invite link. */
-export function GuestList({ night, isHost }: { night: Night; isHost: boolean }) {
-	const { user, profile } = useAuth()
+export function GuestList({ night, role }: { night: Night; role: NightRole }) {
+	const { user } = useAuth()
+	const actions = useNightActions(night)
 	const people = useProfiles([...night.members, ...night.invited])
 	const [username, setUsername] = useState('')
 	const [error, setError] = useState<string | null>(null)
@@ -26,10 +28,10 @@ export function GuestList({ night, isHost }: { night: Night; isHost: boolean }) 
 
 	const invite = async (e: React.FormEvent) => {
 		e.preventDefault()
-		if (!user || !username.trim()) return
+		if (!actions || !username.trim()) return
 		setBusy(true)
 		try {
-			const result = await inviteToNight(night, user, profile, username.trim().toLowerCase())
+			const result = await actions.guests.invite(username.trim().toLowerCase())
 			if (!result.ok) setError(result.error)
 			else {
 				setUsername('')
@@ -45,7 +47,7 @@ export function GuestList({ night, isHost }: { night: Night; isHost: boolean }) 
 
 	const row = (uid: string, pending: boolean) => {
 		const p = people.get(uid)
-		const name = p?.displayName ?? (uid === night.hostUid ? night.hostName : 'Guest')
+		const name = p?.displayName ?? (roleIn(night, uid) === 'host' ? night.hostName : 'Guest')
 		return (
 			<li key={uid} className="flex items-center gap-3 py-2">
 				<UserAvatar name={name} photo={p?.photoURL} />
@@ -55,12 +57,12 @@ export function GuestList({ night, isHost }: { night: Night; isHost: boolean }) 
 						{p?.username ? `@${p.username}` : pending ? 'Invited' : 'Going'}
 					</p>
 				</div>
-				{uid === night.hostUid ? (
+				{roleIn(night, uid) === 'host' ? (
 					<Badge variant="secondary">Host</Badge>
 				) : pending ? (
 					<Badge variant="outline">Invited</Badge>
 				) : null}
-				{isHost && uid !== night.hostUid && (
+				{can(role, 'manage-guests') && roleIn(night, uid) !== 'host' && (
 					<Tooltip>
 						<TooltipTrigger asChild>
 							<Button
@@ -68,7 +70,7 @@ export function GuestList({ night, isHost }: { night: Night; isHost: boolean }) 
 								variant="ghost"
 								aria-label={pending ? `Cancel ${name}’s invitation` : `Remove ${name}`}
 								onClick={() =>
-									(pending ? cancelInvite(night.id, uid) : removeMember(night.id, uid)).catch(() =>
+									(pending ? actions?.guests.cancel(uid) : actions?.guests.remove(uid))?.catch(() =>
 										toast.error('Couldn’t update. Try again.'),
 									)
 								}
@@ -93,7 +95,7 @@ export function GuestList({ night, isHost }: { night: Night; isHost: boolean }) 
 					{night.members.map(uid => row(uid, false))}
 					{night.invited.map(uid => row(uid, true))}
 				</ul>
-				{isHost && (
+				{can(role, 'manage-guests') && (
 					<form onSubmit={invite}>
 						<Field data-invalid={!!error}>
 							<div className="flex gap-2">
@@ -120,7 +122,7 @@ export function GuestList({ night, isHost }: { night: Night; isHost: boolean }) 
 						</Field>
 					</form>
 				)}
-				<InviteLinkPanel night={night} isHost={isHost} />
+				<InviteLinkPanel night={night} role={role} />
 			</CardContent>
 		</Card>
 	)

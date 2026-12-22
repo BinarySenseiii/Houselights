@@ -1,9 +1,5 @@
 import { cn } from '@/lib/utils'
 
-/**
- * The Houselights mark: a dimmable bulb drawn as a red marker loop, beside a condensed lowercase wordmark.
- * Pure SVG and text, so it inherits the theme and stays crisp at any size.
- */
 export function LogoMark({ className }: { className?: string }) {
 	return (
 		<svg viewBox="0 0 32 32" aria-hidden className={cn('size-7 shrink-0', className)} fill="none">

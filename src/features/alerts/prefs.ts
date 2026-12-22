@@ -1,11 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { type AlertPrefs, DEFAULT_ALERT_PREFS } from './logic'
 
-/**
- * Sound and desktop switches, saved in this browser: whether a device may chime or show notifications is
- * that device's business (the bell's per-type switches live on the account instead).
- */
-
 const KEY = 'hl-alert-prefs'
 const listeners = new Set<() => void>()
 let cached: AlertPrefs | null = null
@@ -26,8 +21,6 @@ const read = (): AlertPrefs => {
 	return cached
 }
 
-// Changes made in another tab. Listened for once, for the whole page: the alerts read these prefs even when
-// no settings switch is on screen.
 let listening = false
 const listenForOtherTabs = () => {
 	if (listening || typeof window === 'undefined') return
@@ -52,9 +45,7 @@ export const setAlertPrefs = (next: Partial<AlertPrefs>) => {
 	cached = { ...read(), ...next }
 	try {
 		window.localStorage.setItem(KEY, JSON.stringify(cached))
-	} catch {
-		// Private mode with storage blocked: the change lasts for this visit.
-	}
+	} catch {}
 	listeners.forEach(l => l())
 }
 

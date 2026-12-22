@@ -2,9 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 
-/** Whether a CSS media query matches, kept up to date. False on the server. */
 export function useMediaQuery(query: string) {
-	// Stable for a given query, so React subscribes once rather than on every render.
 	const subscribe = useCallback(
 		(onChange: () => void) => {
 			const mql = window.matchMedia(query)

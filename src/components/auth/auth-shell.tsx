@@ -3,10 +3,6 @@ import { Circled } from '@/components/brand/scribble'
 import { Logo } from '@/components/brand/logo'
 import { Link } from '@/components/layout/page-transition'
 
-/**
- * The sign-in and sign-up frame: the form on one side, and on wide screens a velvet "lights down" panel on
- * the other. Quiet on purpose; the form is the job.
- */
 export function AuthShell({
 	title,
 	lede,

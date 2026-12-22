@@ -4,11 +4,6 @@ import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-/**
- * Hand-drawn red marker marks: the Houselights signature. Each path is fixed (not random) so server and
- * browser draw the same line, and each draws itself in once when it scrolls into view.
- */
-
 const CIRCLE = 'M52 6C30 4 8 13 5 30c-3 17 17 28 43 29 27 1 46-8 47-23C96 19 77 6 50 7 34 8 19 13 14 20'
 const UNDERLINE = 'M3 9c18-4 38-6 58-5 12 1 24 2 36 0M14 13c20-3 44-3 70-1'
 const STAR = 'M50 4l9 30 31 2-25 18 9 31-24-19-26 19 10-31-25-18 31-2z'
@@ -60,7 +55,6 @@ export function ScribbleMark({
 	)
 }
 
-/** Circles a word or phrase in red marker, like a note on a cinema programme. */
 export function Circled({ children, className, delay }: { children: ReactNode; className?: string; delay?: number }) {
 	return (
 		<span className={cn('relative inline-block whitespace-nowrap', className)}>
@@ -75,7 +69,6 @@ export function Circled({ children, className, delay }: { children: ReactNode; c
 	)
 }
 
-/** Underlines a phrase with a quick double stroke. */
 export function Underlined({
 	children,
 	className,

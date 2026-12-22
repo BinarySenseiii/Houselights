@@ -2,6 +2,7 @@ import { accountDoc } from '@/features/profile/profile-repository'
 import { db } from '@/lib/firebase'
 import { type User } from 'firebase/auth'
 import {
+	type Firestore,
 	collection,
 	doc,
 	limit,
@@ -14,11 +15,12 @@ import {
 } from 'firebase/firestore'
 import { type AppNotification, type NotificationInput, type NotifyPreferences } from './notification'
 
-export const notificationsCollection = (uid: string) => collection(db, 'users', uid, 'notifications')
+export const notificationsCollection = (uid: string, fs: Firestore = db) =>
+	collection(fs, 'users', uid, 'notifications')
 export const notificationsQuery = (uid: string) =>
 	query(notificationsCollection(uid), orderBy('createdAt', 'desc'), limit(30))
 
-interface Actor {
+export interface Actor {
 	uid: string
 	name: string
 	photo: string
@@ -30,14 +32,16 @@ export const actorFrom = (user: User, profile: { displayName?: string; photoURL?
 	photo: profile?.photoURL || user.photoURL || '',
 })
 
-/**
- * Sends a notification. It is best-effort: security rules refuse it when the recipient has turned that
- * kind off (or it was already sent once, for ids that are fixed), and that refusal is expected, so it is
- * never shown as an error. `key` makes repeat actions, such as like, unlike, like, notify only once.
- */
-export const sendNotification = async (recipientUid: string, actor: Actor, input: NotificationInput, key?: string) => {
+export const sendNotification = async (
+	recipientUid: string,
+	actor: Actor,
+	input: NotificationInput,
+	key?: string,
+	fs: Firestore = db,
+) => {
 	if (!recipientUid || recipientUid === actor.uid) return
-	const ref = key ? doc(notificationsCollection(recipientUid), key) : doc(notificationsCollection(recipientUid))
+	const box = notificationsCollection(recipientUid, fs)
+	const ref = key ? doc(box, key) : doc(box)
 	try {
 		await setDoc(ref, {
 			type: input.type,
@@ -49,9 +53,7 @@ export const sendNotification = async (recipientUid: string, actor: Actor, input
 			read: false,
 			createdAt: serverTimestamp(),
 		})
-	} catch {
-		// Turned off by the recipient, or already sent. Nothing for the sender to do.
-	}
+	} catch {}
 }
 
 export const markNotificationRead = (uid: string, id: string) =>

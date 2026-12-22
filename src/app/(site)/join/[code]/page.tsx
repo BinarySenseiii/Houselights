@@ -6,7 +6,6 @@ import { fetchInvite } from '@/server/invites'
 
 type Params = Promise<{ code: string }>
 
-/** The link preview (WhatsApp, iMessage…) shows the night's name and host. */
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
 	const invite = await fetchInvite((await params).code)
 	if (!invite) return { title: 'Movie night invite', robots: { index: false } }

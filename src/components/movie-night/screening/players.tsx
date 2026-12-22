@@ -1,57 +1,42 @@
 'use client'
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { type SyncPlayer } from '@/features/movie-night/screening-sync'
 
-/** What the screening room needs from a player, whatever is behind it. */
-export interface PlayerHandle {
-	getTime: () => number
-	isPaused: () => boolean
-	/** Resolves false when the browser refuses to start playback without a click. */
-	play: () => Promise<boolean>
-	pause: () => void
-	seek: (seconds: number) => void
-}
+export type PlayerHandle = SyncPlayer
 
 interface PlayerEvents {
-	/** Only for the person in control: fired when they play, pause or seek with the player's own controls. */
-	onLocalChange?: (playing: boolean, position: number) => void
-	/** A message to show under the player, or null once the problem has cleared. */
-	onError?: (message: string | null) => void
 	controls: boolean
+	onChange?: (playing: boolean, position: number) => void
+	onError?: (message: string | null) => void
+	onReady?: () => void
 }
 
-/**
- * An HTML video player for a direct file. Changes made by the sync code are marked so the player's own
- * events don't echo them back as if the viewer had made them.
- */
 const STALL_MS = 25_000
 const STALLED =
 	'This video is taking a long time to load. It will start by itself if it arrives; if not, check the link still works.'
+const SEEK_JUMP_S = 2
 
 export const VideoFilePlayer = forwardRef<PlayerHandle, PlayerEvents & { src: string; poster?: string }>(
-	function VideoFilePlayer({ src, poster, controls, onLocalChange, onError }, ref) {
+	function VideoFilePlayer({ src, poster, controls, onChange, onError, onReady }, ref) {
 		const video = useRef<HTMLVideoElement>(null)
-		const applying = useRef(0)
-		const mark = () => {
-			applying.current = Date.now()
-		}
-		const fromSync = () => Date.now() - applying.current < 800
+		const errorRef = useRef(onError)
+		useEffect(() => {
+			errorRef.current = onError
+		})
 
-		// A slow or unreachable file host would otherwise leave a black box with no explanation.
 		useEffect(() => {
 			const timer = window.setTimeout(() => {
-				if ((video.current?.readyState ?? 0) < 1) onError?.(STALLED)
+				if ((video.current?.readyState ?? 0) < 1) errorRef.current?.(STALLED)
 			}, STALL_MS)
 			return () => window.clearTimeout(timer)
-			// eslint-disable-next-line react-hooks/exhaustive-deps
 		}, [src])
 
 		useImperativeHandle(ref, () => ({
 			getTime: () => video.current?.currentTime ?? 0,
 			isPaused: () => video.current?.paused ?? true,
 			play: async () => {
-				if (!video.current) return false
-				mark()
+				if (!video.current) return true
 				try {
 					await video.current.play()
 					return true
@@ -59,20 +44,14 @@ export const VideoFilePlayer = forwardRef<PlayerHandle, PlayerEvents & { src: st
 					return false
 				}
 			},
-			pause: () => {
-				mark()
-				video.current?.pause()
-			},
+			pause: () => video.current?.pause(),
 			seek: seconds => {
-				if (!video.current) return
-				mark()
-				video.current.currentTime = seconds
+				if (video.current) video.current.currentTime = seconds
 			},
 		}))
 
 		const emit = () => {
-			if (!video.current || fromSync()) return
-			onLocalChange?.(!video.current.paused, video.current.currentTime)
+			if (video.current) onChange?.(!video.current.paused, video.current.currentTime)
 		}
 
 		return (
@@ -87,7 +66,10 @@ export const VideoFilePlayer = forwardRef<PlayerHandle, PlayerEvents & { src: st
 				onPlay={emit}
 				onPause={emit}
 				onSeeked={emit}
-				onLoadedMetadata={() => onError?.(null)}
+				onLoadedMetadata={() => {
+					onError?.(null)
+					onReady?.()
+				}}
 				onError={() => onError?.('This video couldn’t be loaded. The link may have expired or been made private.')}
 			/>
 		)
@@ -113,8 +95,11 @@ interface YTPlayer {
 	destroy: () => void
 }
 
+const YT_PLAYING = 1
+const YT_PAUSED = 2
+const YT_BUFFERING = 3
+
 let apiPromise: Promise<void> | null = null
-/** Loads YouTube's IFrame Player API once per page. */
 const loadYouTubeApi = () => {
 	if (typeof window === 'undefined') return Promise.resolve()
 	if (window.YT?.Player) return Promise.resolve()
@@ -140,34 +125,20 @@ const YT_ERRORS: Record<number, string> = {
 	150: 'The owner of this video doesn’t allow it to be played on other sites.',
 }
 
-/**
- * YouTube's own embedded player, through its IFrame API. YouTube has no seek event, so for the person in
- * control a jump in the clock larger than normal playback is reported as a seek.
- */
-export const YouTubePlayer = forwardRef<
-	PlayerHandle,
-	PlayerEvents & {
-		videoId: string
-		/** Called once YouTube has the video loaded and the handle works, so the room can sync straight away. */
-		onReady?: () => void
-	}
->(function YouTubePlayer({ videoId, controls, onLocalChange, onError, onReady }, ref) {
+export const YouTubePlayer = forwardRef<PlayerHandle, PlayerEvents & { videoId: string }>(function YouTubePlayer(
+	{ videoId, controls, onChange, onError, onReady },
+	ref,
+) {
 	const host = useRef<HTMLDivElement>(null)
 	const player = useRef<YTPlayer | null>(null)
-	const applying = useRef(0)
 	const [ready, setReady] = useState(false)
-	const callbacks = useRef({ onLocalChange, onError, onReady })
-	callbacks.current = { onLocalChange, onError, onReady }
-	const mark = () => {
-		applying.current = Date.now()
-	}
-	const fromSync = () => Date.now() - applying.current < 1200
+	const events = useRef({ onChange, onError, onReady })
+	useEffect(() => {
+		events.current = { onChange, onError, onReady }
+	})
 
 	useEffect(() => {
 		let cancelled = false
-		// YouTube builds the player's methods (getPlayerState, playVideo…) only once it's ready, so the
-		// instance is kept here and exposed through `player` from onReady on. Until then, every handle method
-		// below sees no player and does nothing.
 		let instance: YTPlayer | null = null
 		loadYouTubeApi().then(() => {
 			if (cancelled || !host.current || !window.YT) return
@@ -190,14 +161,13 @@ export const YouTubePlayer = forwardRef<
 						if (cancelled) return
 						player.current = instance
 						setReady(true)
-						callbacks.current.onReady?.()
+						events.current.onReady?.()
 					},
 					onError: (e: { data: number }) =>
-						callbacks.current.onError?.(YT_ERRORS[e.data] ?? 'YouTube couldn’t play this video.'),
+						events.current.onError?.(YT_ERRORS[e.data] ?? 'YouTube couldn’t play this video.'),
 					onStateChange: (e: { data: number }) => {
-						// 1 playing, 2 paused.
-						if ((e.data === 1 || e.data === 2) && !fromSync())
-							callbacks.current.onLocalChange?.(e.data === 1, player.current?.getCurrentTime() ?? 0)
+						if (e.data === YT_PLAYING || e.data === YT_PAUSED)
+							events.current.onChange?.(e.data === YT_PLAYING, player.current?.getCurrentTime() ?? 0)
 					},
 				},
 			})
@@ -209,10 +179,8 @@ export const YouTubePlayer = forwardRef<
 			player.current = null
 			setReady(false)
 		}
-		// Rebuild only when the video or the control mode changes.
 	}, [videoId, controls])
 
-	// Seek detection for the person in control.
 	useEffect(() => {
 		if (!ready || !controls) return
 		let lastTime = player.current?.getCurrentTime() ?? 0
@@ -222,9 +190,9 @@ export const YouTubePlayer = forwardRef<
 			if (!p) return
 			const now = Date.now()
 			const time = p.getCurrentTime()
-			const playing = p.getPlayerState() === 1
+			const playing = p.getPlayerState() === YT_PLAYING
 			const expected = lastTime + (playing ? (now - lastAt) / 1000 : 0)
-			if (Math.abs(time - expected) > 2 && !fromSync()) callbacks.current.onLocalChange?.(playing, time)
+			if (Math.abs(time - expected) > SEEK_JUMP_S) events.current.onChange?.(playing, time)
 			lastTime = time
 			lastAt = now
 		}, 1000)
@@ -233,24 +201,16 @@ export const YouTubePlayer = forwardRef<
 
 	useImperativeHandle(ref, () => ({
 		getTime: () => player.current?.getCurrentTime() ?? 0,
-		isPaused: () => (player.current?.getPlayerState() ?? 2) !== 1,
+		isPaused: () => (player.current?.getPlayerState() ?? YT_PAUSED) !== YT_PLAYING,
 		play: async () => {
-			// Not ready yet isn't the browser blocking playback: the next sync after onReady starts it.
 			if (!player.current) return true
-			mark()
 			player.current.playVideo()
-			// YouTube reports a blocked autoplay by staying unstarted; give it a moment.
 			await new Promise(r => setTimeout(r, 700))
-			return player.current?.getPlayerState() === 1 || player.current?.getPlayerState() === 3
+			const state = player.current?.getPlayerState()
+			return state === YT_PLAYING || state === YT_BUFFERING
 		},
-		pause: () => {
-			mark()
-			player.current?.pauseVideo()
-		},
-		seek: seconds => {
-			mark()
-			player.current?.seekTo(seconds, true)
-		},
+		pause: () => player.current?.pauseVideo(),
+		seek: seconds => player.current?.seekTo(seconds, true),
 	}))
 
 	return <div ref={host} className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full [&>div]:h-full [&>div]:w-full" />

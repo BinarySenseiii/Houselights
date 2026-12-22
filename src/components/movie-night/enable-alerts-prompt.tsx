@@ -17,11 +17,9 @@ const wasDismissed = () => {
 	}
 }
 
-/** Offered once, on a night's page: the browser's own permission prompt only appears after "Turn on". */
 export function EnableAlertsPrompt() {
 	const [prefs, update] = useAlertPrefs()
 	const permission = useDesktopPermission()
-	// Hidden on the server and until the browser says it wasn't dismissed before.
 	const dismissedBefore = useClientValue(wasDismissed, true)
 	const [dismissed, setDismissed] = useState(false)
 
@@ -31,9 +29,7 @@ export function EnableAlertsPrompt() {
 		setDismissed(true)
 		try {
 			window.localStorage.setItem(DISMISSED_KEY, '1')
-		} catch {
-			// Storage blocked: it'll ask again next visit.
-		}
+		} catch {}
 	}
 
 	return (

@@ -15,10 +15,8 @@ import {
 	type VoteBlock,
 } from '@/features/movie-night/afk'
 
-/** How long a result stays on screen. */
 const RESULT_MS = 8000
 
-/** Server time, ticking four times a second while `active`. Zero until the first tick. */
 function useServerNow(serverNow: () => number, active: boolean) {
 	const [now, setNow] = useState(0)
 	useEffect(() => {
@@ -34,7 +32,6 @@ function useServerNow(serverNow: () => number, active: boolean) {
 	return now
 }
 
-/** A small card in the corner of the player: the open AFK vote, or its result for a few seconds. */
 export function AfkVoteCard({
 	vote,
 	me,
@@ -145,7 +142,6 @@ const BLOCK_REASON: Record<Exclude<VoteBlock, null>, string> = {
 	cooldown: 'Give it a few seconds after the last vote.',
 }
 
-/** "I'm going AFK": asks everyone in the room whether to pause. */
 export function AfkButton({
 	vote,
 	hasSource,
@@ -160,7 +156,6 @@ export function AfkButton({
 	onStart: () => Promise<void>
 }) {
 	const [starting, setStarting] = useState(false)
-	// Ticks so the button comes back by itself when a vote or its cooldown runs out.
 	const now = useServerNow(serverNow, true)
 	const blockedBy = now ? startBlockedBy(vote, now, hasSource, playing) : 'nothing-playing'
 	const button = (
@@ -183,7 +178,6 @@ export function AfkButton({
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
-				{/* A disabled button doesn't fire hover events, so the tooltip sits on a wrapper. */}
 				<span tabIndex={blockedBy ? 0 : -1}>{button}</span>
 			</TooltipTrigger>
 			<TooltipContent>

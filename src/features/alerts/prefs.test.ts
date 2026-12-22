@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as PrefsModule from './prefs'
 
-// A small stand-in for the browser window: storage plus events.
 const store = new Map<string, string>()
 const fakeWindow = Object.assign(new EventTarget(), {
 	localStorage: {

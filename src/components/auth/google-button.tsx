@@ -24,7 +24,6 @@ function GoogleMark() {
 	)
 }
 
-/** One-click sign-in (or sign-up) with Google, in a popup. */
 export function GoogleButton({ label = 'Continue with Google', onSuccess }: { label?: string; onSuccess: () => void }) {
 	const { signInWithGoogle } = useAuth()
 	const [busy, setBusy] = useState(false)

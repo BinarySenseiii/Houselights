@@ -2,7 +2,6 @@ import Image from 'next/image'
 import { posterUrl, type MovieSummary } from '@/features/movies/movie'
 import { cn } from '@/lib/utils'
 
-/** Two rows of this week's posters drifting slowly in opposite directions. Pure CSS; still with reduced motion. */
 export function PosterMarquee({ movies }: { movies: MovieSummary[] }) {
 	const withPosters = movies.filter(m => m.posterPath)
 	if (withPosters.length < 8) return null

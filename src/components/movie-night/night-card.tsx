@@ -2,10 +2,10 @@ import { Clapperboard, Users } from 'lucide-react'
 import Image from 'next/image'
 import { type ReactNode } from 'react'
 import { Link } from '@/components/layout/page-transition'
-import { nightHref, type Night } from '@/features/movie-night/night-repository'
+import { nightHref } from '@/features/movie-night/logic'
+import { type Night } from '@/features/movie-night/night-repository'
 import { cn } from '@/lib/utils'
 
-/** The date as a ticket's stub: big day, short month, weekday and time. */
 function DateStub({ date, past }: { date: Date | null; past?: boolean }) {
 	if (!date)
 		return (
@@ -33,7 +33,6 @@ function DateStub({ date, past }: { date: Date | null; past?: boolean }) {
 	)
 }
 
-/** A movie night as a ticket stub: date, name, the film (or that it's still being picked) and who's coming. */
 export function NightCard({
 	night,
 	past,

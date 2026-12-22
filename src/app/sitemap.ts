@@ -1,7 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { siteUrl } from '@/lib/env'
 
-/** The public pages. Film pages are reached through discovery rather than listed one by one. */
 export default function sitemap(): MetadataRoute.Sitemap {
 	return [
 		{ url: siteUrl, changeFrequency: 'weekly', priority: 1 },

@@ -1,9 +1,5 @@
 import { z } from 'zod'
 
-/**
- * Environment variables, checked once. Public values (NEXT_PUBLIC_*) are inlined into the browser bundle by
- * Next.js, so each one is read by name. Server-only values live in `@/server/env`.
- */
 const publicSchema = z.object({
 	NEXT_PUBLIC_SITE_URL: z.url().default('http://localhost:3000'),
 	NEXT_PUBLIC_FIREBASE_API_KEY: z.string().min(1).optional(),
@@ -32,7 +28,6 @@ export const env = parsed.data
 
 export const siteUrl = env.NEXT_PUBLIC_SITE_URL.replace(/\/$/, '')
 
-/** Whether Firebase is configured. Without it the marketing pages still work; sign-in explains what's missing. */
 export const isFirebaseConfigured = Boolean(
 	env.NEXT_PUBLIC_FIREBASE_API_KEY && env.NEXT_PUBLIC_FIREBASE_PROJECT_ID && env.NEXT_PUBLIC_FIREBASE_APP_ID,
 )

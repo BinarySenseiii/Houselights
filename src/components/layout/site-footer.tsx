@@ -1,7 +1,6 @@
 import { Logo } from '@/components/brand/logo'
 import { Link } from '@/components/layout/page-transition'
 
-/** Footer with the attribution TMDB's terms require. */
 export function SiteFooter() {
 	return (
 		<footer className="border-t">

@@ -27,7 +27,6 @@ export function ForgotPasswordForm() {
 			await sendPasswordReset(email)
 			setSentTo(email)
 		} catch (err) {
-			// Don't reveal whether an account exists for this address.
 			if (authErrorCode(err) === 'auth/user-not-found') setSentTo(email)
 			else setError(authErrorMessage(err))
 		}

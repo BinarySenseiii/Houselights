@@ -5,6 +5,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { expectedPosition, formatClock, type PlaybackState, type WatchSource } from '@/features/movie-night/playback'
+import { can, type NightRole } from '@/features/movie-night/night-roles'
 
 function useTick(ms: number) {
 	const [, tick] = useState(0)
@@ -14,13 +15,12 @@ function useTick(ms: number) {
 	}, [ms])
 }
 
-/** "Start together": a shared clock for a film each person plays on their own streaming service. */
 export function TogetherPanel({
 	source,
 	state,
 	serverNow,
 	canControl,
-	isHost,
+	role,
 	onPlay,
 	onPause,
 	onRestart,
@@ -29,12 +29,13 @@ export function TogetherPanel({
 	state: PlaybackState
 	serverNow: () => number
 	canControl: boolean
-	isHost: boolean
+	role: NightRole
 	onPlay: () => void
 	onPause: () => void
 	onRestart: () => void
 }) {
 	useTick(200)
+	const canStart = can(role, 'start-screening')
 	const now = serverNow()
 	const counting = !!state.startsAt && state.startsAt > now
 	const started = state.updatedAt > 0 && (state.playing || state.position > 0) && !counting
@@ -70,14 +71,14 @@ export function TogetherPanel({
 				</>
 			) : (
 				<p className="max-w-sm text-muted-foreground">
-					{isHost
+					{canStart
 						? 'When everyone has it open, start the countdown.'
 						: 'Open it on your streaming service. The host will start a countdown.'}
 				</p>
 			)}
 			{canControl && (
 				<div className="flex flex-wrap justify-center gap-2">
-					{isHost && !started && !counting && <Button onClick={onRestart}>Start the 10-second countdown</Button>}
+					{canStart && !started && !counting && <Button onClick={onRestart}>Start the 10-second countdown</Button>}
 					{started && state.playing && (
 						<Button variant="outline" onClick={onPause}>
 							<Pause className="fill-current" /> Pause for everyone
@@ -88,7 +89,7 @@ export function TogetherPanel({
 							<Play className="fill-current" /> Resume for everyone
 						</Button>
 					)}
-					{isHost && started && (
+					{canStart && started && (
 						<Button variant="ghost" onClick={onRestart}>
 							<RotateCcw /> Restart the countdown
 						</Button>

@@ -1,9 +1,7 @@
-// @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { useSubscription } from './use-subscription'
 
-/** A fake live source: records listeners per key and lets the test push values. */
 const source = () => {
 	const listeners = new Map<string, (v: number) => void>()
 	return {

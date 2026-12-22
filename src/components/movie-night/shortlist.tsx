@@ -11,31 +11,25 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuth } from '@/features/auth/auth-provider'
 import { PICKS_MAX, leaders, pickRandom, tallyVotes } from '@/features/movie-night/logic'
-import {
-	addPick,
-	castVote,
-	clearVote,
-	removePick,
-	settlePick,
-	type Night,
-	type Pick,
-} from '@/features/movie-night/night-repository'
+import { type Night, type Pick } from '@/features/movie-night/night-repository'
+import { useNightActions } from '@/features/movie-night/use-night-actions'
 import { movieHref } from '@/features/movies/movie'
 import { cn } from '@/lib/utils'
+import { can, canRemove, type NightRole } from '@/features/movie-night/night-roles'
 
-/** Films people have suggested, one vote each, and the host's ways to settle it. */
 export function Shortlist({
 	night,
 	picks,
 	votes,
-	isHost,
+	role,
 }: {
 	night: Night
 	picks: Pick[]
 	votes: { uid: string; tmdbId: string }[]
-	isHost: boolean
+	role: NightRole
 }) {
-	const { user, profile } = useAuth()
+	const { user } = useAuth()
+	const actions = useNightActions(night)
 	const counts = useMemo(
 		() =>
 			tallyVotes(
@@ -55,9 +49,9 @@ export function Shortlist({
 	const byId = (id: string | null) => picks.find(p => p.tmdbId === id) ?? null
 
 	const settle = async (pick: Pick | null, how: string) => {
-		if (!user || !pick) return
+		if (!actions || !pick) return
 		try {
-			await settlePick(night, user, profile, {
+			await actions.picks.settle({
 				tmdbId: pick.tmdbId,
 				title: pick.title,
 				year: pick.year,
@@ -77,7 +71,7 @@ export function Shortlist({
 					<CardTitle className="font-display text-3xl">Shortlist</CardTitle>
 					<CardDescription>Everyone can suggest films and vote for one.</CardDescription>
 				</div>
-				{isHost && picks.length > 0 && (
+				{can(role, 'settle-pick') && picks.length > 0 && (
 					<div className="flex flex-wrap gap-2">
 						<Tooltip>
 							<TooltipTrigger asChild>
@@ -111,9 +105,9 @@ export function Shortlist({
 					<MoviePicker
 						taken={taken}
 						onPick={async movie => {
-							if (!user) return
+							if (!actions) return
 							try {
-								await addPick(night.id, user, profile, movie)
+								await actions.picks.add(movie)
 								toast.success(`${movie.title} added to the shortlist`)
 							} catch {
 								toast.error('Couldn’t add that film. Try again.')
@@ -172,8 +166,8 @@ export function Shortlist({
 										variant={chosen ? 'default' : 'outline'}
 										aria-pressed={chosen}
 										onClick={() =>
-											user &&
-											(chosen ? clearVote(night.id, user.uid) : castVote(night.id, user.uid, p.tmdbId)).catch(() =>
+											actions &&
+											(chosen ? actions.picks.clearVote() : actions.picks.vote(p.tmdbId)).catch(() =>
 												toast.error('Couldn’t save your vote. Try again.'),
 											)
 										}
@@ -181,7 +175,7 @@ export function Shortlist({
 										{chosen && <Check />}
 										{chosen ? 'Voted' : 'Vote'}
 									</Button>
-									{(isHost || p.addedBy === user?.uid) && (
+									{canRemove(role, p, user?.uid) && (
 										<Tooltip>
 											<TooltipTrigger asChild>
 												<Button
@@ -189,7 +183,7 @@ export function Shortlist({
 													variant="ghost"
 													aria-label={`Remove ${p.title}`}
 													onClick={() =>
-														removePick(night.id, p.tmdbId).catch(() => toast.error('Couldn’t remove it. Try again.'))
+														actions?.picks.remove(p.tmdbId).catch(() => toast.error('Couldn’t remove it. Try again.'))
 													}
 												>
 													<X />

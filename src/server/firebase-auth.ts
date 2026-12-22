@@ -1,11 +1,5 @@
-/**
- * Checks a Firebase ID token from the browser, without firebase-admin: Firebase's own accounts:lookup endpoint
- * accepts the token only if it is valid and unexpired, and returns the account it belongs to.
- */
-
 const LOOKUP_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup'
 
-// Tokens checked recently, so a burst of searches doesn't look the same token up each time. Tokens last an hour.
 const verified = new Map<string, { uid: string; until: number }>()
 const REMEMBER_MS = 5 * 60_000
 
@@ -15,7 +9,6 @@ export const bearerToken = (header: string | string[] | undefined) => {
 	return match ? match[1] : null
 }
 
-/** The uid the token belongs to, or null if it isn't a valid token for this Firebase project. */
 export const verifyIdToken = async (token: string): Promise<string | null> => {
 	const now = Date.now()
 	const known = verified.get(token)

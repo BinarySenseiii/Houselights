@@ -5,10 +5,6 @@ import { cn } from '@/lib/utils'
 
 const GUESTS = ['Ayesha Khan', 'Jordan Lee', 'Sam Ortiz', 'Mei Tan']
 
-/**
- * A sample movie-night invite, shaped like a ticket stub. On the landing page it uses this week's most
- * talked-about film, so it always looks like a night someone would actually plan.
- */
 export function NightTicket({ movie, className }: { movie: MovieSummary | null; className?: string }) {
 	const poster = movie ? posterUrl(movie.posterPath, 'w342') : null
 	return (

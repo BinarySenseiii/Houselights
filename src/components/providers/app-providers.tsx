@@ -8,7 +8,6 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AuthProvider } from '@/features/auth/auth-provider'
 
-/** Everything every page needs: theme, data cache, the signed-in user, page transitions and toasts. */
 export function AppProviders({ children }: { children: ReactNode }) {
 	const [queryClient] = useState(
 		() =>

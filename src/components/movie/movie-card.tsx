@@ -6,7 +6,6 @@ import { MovieRating } from '@/components/movie/movie-rating'
 import { movieHref, posterUrl, type MovieSummary } from '@/features/movies/movie'
 import { cn } from '@/lib/utils'
 
-/** A poster, title, year and rating, linking to the film. `action` sits over the poster's corner. */
 export function MovieCard({
 	movie,
 	action,

@@ -7,7 +7,6 @@ import { useAuth } from '@/features/auth/auth-provider'
 import { saveNotifyPreferences } from '@/features/notifications/notification-repository'
 import { useNotifyPreferences } from '@/features/notifications/use-notifications'
 
-/** Whether movie-night events (invitations, a film being picked, someone joining) reach your bell. */
 export function NightUpdateSettings() {
 	const { user } = useAuth()
 	const { prefs, loading } = useNotifyPreferences()

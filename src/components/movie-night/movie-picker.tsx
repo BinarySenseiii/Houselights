@@ -16,7 +16,6 @@ export const toPickedMovie = (m: MovieSummary): PickedMovie => ({
 	poster: posterUrl(m.posterPath, 'w185') ?? '',
 })
 
-/** Search TMDB and add a film to the shortlist. Films already on it are marked. */
 export function MoviePicker({
 	onPick,
 	taken,

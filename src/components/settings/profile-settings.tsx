@@ -14,7 +14,6 @@ import { useAuth } from '@/features/auth/auth-provider'
 import { profileSchema, type ProfileValues } from '@/features/auth/auth-schemas'
 import { claimUsername, saveDisplayName, UsernameTakenError } from '@/features/profile/profile-repository'
 
-/** Your name and username: what other people see in nights, guest lists and chat. */
 export function ProfileSettings() {
 	const { user, profile } = useAuth()
 	const form = useForm<ProfileValues>({
@@ -23,7 +22,6 @@ export function ProfileSettings() {
 	})
 	const { reset, formState } = form
 
-	// The profile arrives after the first render; fill the form once it does, unless they've started typing.
 	useEffect(() => {
 		if (profile && !formState.isDirty) reset({ name: profile.displayName, username: profile.username ?? '' })
 	}, [profile, formState.isDirty, reset])

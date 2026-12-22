@@ -27,14 +27,9 @@ type State =
 export const recordingSupported = () =>
 	typeof window !== 'undefined' && typeof window.MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 
-// Speech at this rate is clear and small: two minutes is about 480 KB.
 const BITS_PER_SECOND = 32_000
 const SAMPLE_MS = 80
 
-/**
- * Records a voice note with the browser's MediaRecorder. While recording it samples loudness for the waveform
- * and the live level meter; it stops by itself at the length or size limit.
- */
 export const useVoiceRecorder = (onProblem: (p: RecorderProblem) => void) => {
 	const [state, setState] = useState<State>({ status: 'idle' })
 	const [elapsed, setElapsed] = useState(0)
@@ -89,7 +84,6 @@ export const useVoiceRecorder = (onProblem: (p: RecorderProblem) => void) => {
 			levels.current = []
 			keep.current = true
 
-			// Loudness, for the meter and the waveform.
 			const Ctx =
 				window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
 			let analyser: AnalyserNode | null = null
@@ -106,7 +100,6 @@ export const useVoiceRecorder = (onProblem: (p: RecorderProblem) => void) => {
 				if (!e.data.size) return
 				chunks.current.push(e.data)
 				bytes.current += e.data.size
-				// Leave room for the last piece of audio still to come.
 				if (bytes.current > VOICE_MAX_BYTES - 40_000) stop()
 			}
 			r.onstop = () => {
@@ -175,7 +168,6 @@ export const useVoiceRecorder = (onProblem: (p: RecorderProblem) => void) => {
 		}
 	}, [release, state.status, stop])
 
-	/** Stops and throws the recording away. */
 	const cancel = useCallback(() => {
 		keep.current = false
 		const r = recorder.current
@@ -186,10 +178,8 @@ export const useVoiceRecorder = (onProblem: (p: RecorderProblem) => void) => {
 		}
 	}, [release])
 
-	/** Leaves the preview without sending. */
 	const discard = useCallback(() => setState({ status: 'idle' }), [])
 
-	// Never leave the microphone on after the chat goes away.
 	useEffect(
 		() => () => {
 			keep.current = false

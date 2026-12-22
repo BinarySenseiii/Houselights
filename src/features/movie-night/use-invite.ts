@@ -5,7 +5,6 @@ import { useSubscription } from '@/hooks/use-subscription'
 import { type InviteInfo } from './invite'
 import { inviteDoc } from './night-repository'
 
-/** A night's current invite link, live. `undefined` while loading, `null` when there's none. */
 export function useInvite(code: string | null) {
 	const invite = useSubscription<InviteInfo | null>(code, emit =>
 		onSnapshot(

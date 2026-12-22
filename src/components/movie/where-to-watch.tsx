@@ -9,11 +9,9 @@ const regionNames =
 	typeof Intl !== 'undefined' && 'DisplayNames' in Intl ? new Intl.DisplayNames(['en'], { type: 'region' }) : null
 const nameOf = (code: string) => regionNames?.of(code) ?? code
 
-/** The visitor's region from their browser language ("en-GB" → GB); on the server, none. */
 const browserRegion = () => navigator.languages.map(l => l.split('-')[1]?.toUpperCase()).find(Boolean) ?? null
 const subscribe = () => () => undefined
 
-/** Where to stream, rent or buy the film in your country (JustWatch data via TMDB). */
 export function WhereToWatch({ providers }: { providers: Record<string, RegionProviders> }) {
 	const regions = useMemo(() => Object.keys(providers).sort((a, b) => nameOf(a).localeCompare(nameOf(b))), [providers])
 	const detected = useSyncExternalStore(subscribe, browserRegion, () => null)

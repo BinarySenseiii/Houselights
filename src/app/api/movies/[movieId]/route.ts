@@ -1,6 +1,5 @@
 import { getMovie } from '@/server/tmdb'
 
-/** GET /api/movies/{id}: the few details the screening room needs (the trailer to play). */
 export async function GET(_request: Request, { params }: { params: Promise<{ movieId: string }> }) {
 	const id = Number((await params).movieId)
 	if (!Number.isSafeInteger(id) || id <= 0) return Response.json({ error: 'not-found' }, { status: 404 })

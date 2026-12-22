@@ -5,7 +5,6 @@ import { useTheme } from 'next-themes'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-/** Lights down (dark) or lights up (light). Both icons render; CSS shows the right one, so there's no flash. */
 export function ThemeToggle({ className }: { className?: string }) {
 	const { resolvedTheme, setTheme } = useTheme()
 	const next = resolvedTheme === 'dark' ? 'light' : 'dark'

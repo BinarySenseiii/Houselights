@@ -4,7 +4,6 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 
 export type { KlipyResult, KlipyType }
 
-/** Why a search came back empty-handed, in words the picker can show. */
 export type KlipyProblem = 'not-configured' | 'rate-limited' | 'signed-out' | 'unavailable'
 
 export class KlipyRequestError extends Error {
@@ -27,7 +26,6 @@ const fetchPage = async (type: KlipyType, q: string, page: number): Promise<Klip
 	throw new KlipyRequestError('unavailable')
 }
 
-/** GIF or sticker results for a search (trending when q is empty), a page at a time. */
 export const useKlipy = (type: KlipyType, q: string, enabled: boolean) =>
 	useInfiniteQuery({
 		queryKey: ['klipy', type, q.trim().toLowerCase()],

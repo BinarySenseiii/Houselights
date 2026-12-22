@@ -27,17 +27,10 @@ import {
 	type StickerMedia,
 } from '@/features/movie-night/chat-media'
 import { MESSAGE_MAX } from '@/features/movie-night/logic'
-import {
-	deleteMessage,
-	loadVoiceNote,
-	sendGif,
-	sendMessage,
-	sendSticker,
-	sendVoiceNote,
-	type ChatMessage,
-	type Night,
-} from '@/features/movie-night/night-repository'
+import { loadVoiceNote, type ChatMessage, type Night } from '@/features/movie-night/night-repository'
 import { cn } from '@/lib/utils'
+import { canRemove, roleIn } from '@/features/movie-night/night-roles'
+import { useNightActions } from '@/features/movie-night/use-night-actions'
 
 const RECORDER_PROBLEMS: Record<RecorderProblem, string> = {
 	unsupported: 'This browser can’t record voice notes.',
@@ -71,7 +64,6 @@ function MessageBody({ m, nightId }: { m: ChatMessage; nightId: string }) {
 	}
 }
 
-/** Five bars that rise with your voice while recording. */
 function LevelMeter({ level }: { level: number }) {
 	return (
 		<span className="flex h-5 items-end gap-[3px]" aria-hidden>
@@ -86,7 +78,6 @@ function LevelMeter({ level }: { level: number }) {
 	)
 }
 
-/** The night's chat, shared by the night page and the screening room: text, stickers, GIFs and voice notes. */
 export function NightChat({
 	night,
 	messages,
@@ -98,7 +89,8 @@ export function NightChat({
 	className?: string
 	maxHeight?: number
 }) {
-	const { user, profile } = useAuth()
+	const { user } = useAuth()
+	const actions = useNightActions(night)
 	const [body, setBody] = useState('')
 	const [sending, setSending] = useState(false)
 	const canRecord = useClientValue(recordingSupported, false)
@@ -111,7 +103,6 @@ export function NightChat({
 		if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
 	}, [messages.length])
 
-	// Esc stops a recording without sending it.
 	useEffect(() => {
 		if (rec.status !== 'recording') return
 		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && recorder.cancel()
@@ -120,7 +111,7 @@ export function NightChat({
 	}, [rec.status, recorder])
 
 	const run = async (task: () => Promise<unknown>, failure: string) => {
-		if (!user) return false
+		if (!actions) return false
 		setSending(true)
 		try {
 			await task()
@@ -136,22 +127,15 @@ export function NightChat({
 
 	const send = async (e?: React.FormEvent) => {
 		e?.preventDefault()
-		if (!user || !body.trim()) return
-		if (await run(() => sendMessage(night.id, user, profile, body), 'Couldn’t send that message. Try again.'))
-			setBody('')
+		if (!actions || !body.trim()) return
+		if (await run(() => actions.chat.text(body), 'Couldn’t send that message. Try again.')) setBody('')
 	}
 	const sendStickerMsg = (s: StickerMedia) =>
-		user && run(() => sendSticker(night.id, user, profile, s), 'Couldn’t send that sticker. Try again.')
-	const sendGifMsg = (g: GifMedia) =>
-		user && run(() => sendGif(night.id, user, profile, g), 'Couldn’t send that GIF. Try again.')
+		actions && run(() => actions.chat.sticker(s), 'Couldn’t send that sticker. Try again.')
+	const sendGifMsg = (g: GifMedia) => actions && run(() => actions.chat.gif(g), 'Couldn’t send that GIF. Try again.')
 	const sendVoice = async () => {
-		if (!user || rec.status !== 'review') return
-		if (
-			await run(
-				() => sendVoiceNote(night.id, user, profile, rec.recording),
-				'Couldn’t send that voice note. Try again.',
-			)
-		)
+		if (!actions || rec.status !== 'review') return
+		if (await run(() => actions.chat.voice(rec.recording), 'Couldn’t send that voice note. Try again.'))
 			recorder.discard()
 	}
 	const busy = sending || rec.status === 'starting'
@@ -177,15 +161,13 @@ export function NightChat({
 										</p>
 										<MessageBody m={m} nightId={night.id} />
 									</div>
-									{(m.uid === user?.uid || night.hostUid === user?.uid) && (
+									{canRemove(roleIn(night, user?.uid), m, user?.uid) && (
 										<Button
 											size="icon-xs"
 											variant="ghost"
 											className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
 											aria-label="Delete message"
-											onClick={() =>
-												deleteMessage(night.id, m).catch(() => toast.error('Couldn’t delete it. Try again.'))
-											}
+											onClick={() => actions?.chat.remove(m).catch(() => toast.error('Couldn’t delete it. Try again.'))}
 										>
 											<Trash2 />
 										</Button>

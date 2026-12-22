@@ -21,7 +21,6 @@ type PreviewState =
 
 const PREVIEW_TIMEOUT_MS = 20_000
 
-/** Why a <video> element refused a file, in words. */
 const mediaErrorMessage = (code?: number) =>
 	code === 2
 		? 'The video couldn’t be downloaded. Check the link works in a new tab, and that the file isn’t private.'
@@ -31,7 +30,6 @@ const mediaErrorMessage = (code?: number) =>
 
 type Pick = (s: WatchSource) => Promise<void>
 
-/** A video file the host has a link to (Cloudinary, S3, Bunny, Dropbox…), previewed before anyone else sees it. */
 function UrlPicker({ onPick }: { onPick: Pick }) {
 	const [link, setLink] = useState('')
 	const [checked, setChecked] = useState<{ url: string; title: string } | null>(null)
@@ -40,7 +38,6 @@ function UrlPicker({ onPick }: { onPick: Pick }) {
 	const [preview, setPreview] = useState<PreviewState>({ status: 'idle' })
 	const [adding, setAdding] = useState(false)
 
-	// A file that never starts loading gets an answer instead of an endless spinner.
 	useEffect(() => {
 		if (preview.status !== 'loading') return
 		const timer = window.setTimeout(
@@ -294,7 +291,6 @@ function StreamingPicker({ night, onPick }: { night: Night; onPick: Pick }) {
 	)
 }
 
-/** How the host chooses what the room watches. */
 export function SourcePicker({ night, onPick }: { night: Night; onPick: Pick }) {
 	return (
 		<Tabs defaultValue={night.picked ? 'external' : 'url'}>

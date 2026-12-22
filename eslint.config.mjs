@@ -15,11 +15,17 @@ export default defineConfig([
 		},
 	},
 	{
-		// Generated shadcn/ui primitives are kept close to upstream.
 		files: ['src/components/ui/**'],
 		rules: { '@typescript-eslint/consistent-type-imports': 'off', eqeqeq: 'off' },
 	},
-	// Formatting is Prettier's job.
+	{
+		files: [
+			'src/components/marketing/screening-showcase.tsx',
+			'src/components/movie-night/chat/chat-media.tsx',
+			'src/components/movie-night/chat/media-pickers.tsx',
+		],
+		rules: { '@next/next/no-img-element': 'off' },
+	},
 	prettier,
 	globalIgnores(['.next/**', 'out/**', 'build/**', 'coverage/**', 'next-env.d.ts']),
 ])

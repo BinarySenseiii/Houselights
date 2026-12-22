@@ -4,7 +4,6 @@ import { useEffect } from 'react'
 import './globals.css'
 import { displayFont, textFont } from './fonts'
 
-/** The last line of defence: the root layout itself failed, so this renders its own <html>. */
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
 	useEffect(() => console.error(error), [error])
 	return (

@@ -11,7 +11,6 @@ const text = readFile(join(process.cwd(), 'src/assets/og/instrument-sans-latin-5
 
 const BULBS = Array.from({ length: 23 }, (_, i) => i)
 
-/** The share card: a marquee row of bulbs, the tagline with its red marker loop, and the wordmark. */
 export default async function Image() {
 	return new ImageResponse(
 		<div

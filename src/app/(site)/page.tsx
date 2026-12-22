@@ -6,7 +6,6 @@ import { ScreeningShowcase } from '@/components/marketing/screening-showcase'
 import { type MovieSummary } from '@/features/movies/movie'
 import { getMovieList } from '@/server/tmdb'
 
-/** This week's trending films, or none if TMDB can't be reached; the page still works without them. */
 async function trending(): Promise<MovieSummary[]> {
 	try {
 		return (await getMovieList('trending-week')).results

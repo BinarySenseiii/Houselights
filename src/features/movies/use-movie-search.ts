@@ -3,7 +3,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { type MovieSummary } from './movie'
 
-/** Film search through the app's own API (the TMDB key stays on the server). */
 export function useMovieSearch(query: string) {
 	const q = query.trim()
 	return useQuery({

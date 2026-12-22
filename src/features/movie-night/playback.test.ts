@@ -36,7 +36,6 @@ describe('sources', () => {
 			title: 'My holiday film',
 		})
 		expect(checkVideoUrl(' https://cdn.example.com/clip.webm ').ok).toBe(true)
-		// No extension: allowed, the preview decides.
 		expect(checkVideoUrl('https://res.cloudinary.com/demo/video/upload/f_auto/sample').ok).toBe(true)
 	})
 	it('turns Dropbox share links into file links', () => {

@@ -7,7 +7,6 @@ import { type DesktopPermission } from './logic'
 
 const listeners = new Set<() => void>()
 
-/** The permission can change in the browser's own settings, so it's read again whenever the tab comes back. */
 const subscribe = (listener: () => void) => {
 	listeners.add(listener)
 	window.addEventListener('focus', listener)
@@ -34,7 +33,6 @@ export const sendTestNotification = () =>
 		onClick: () => undefined,
 	})
 
-/** Asks for permission (from a click), then switches desktop notifications on. Returns the permission. */
 export async function enableDesktopNotifications(setDesktop: (on: boolean) => void) {
 	const permission = desktopPermission() === 'default' ? await requestDesktopPermission() : desktopPermission()
 	listeners.forEach(l => l())

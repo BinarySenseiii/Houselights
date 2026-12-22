@@ -4,14 +4,14 @@ import Image from 'next/image'
 import { toast } from 'sonner'
 import { Link } from '@/components/layout/page-transition'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/features/auth/auth-provider'
 import { phaseOf } from '@/features/movie-night/logic'
-import { settlePick, type Night, type PickedMovie } from '@/features/movie-night/night-repository'
+import { type Night, type PickedMovie } from '@/features/movie-night/night-repository'
+import { useNightActions } from '@/features/movie-night/use-night-actions'
 import { movieHref } from '@/features/movies/movie'
+import { can, type NightRole } from '@/features/movie-night/night-roles'
 
-/** Tonight's film, once it's settled: poster, title, a link to its page, and the host's way to reopen the vote. */
-export function PickedFilm({ night, isHost }: { night: Night; isHost: boolean }) {
-	const { user, profile } = useAuth()
+export function PickedFilm({ night, role }: { night: Night; role: NightRole }) {
+	const actions = useNightActions(night)
 	const picked = night.picked as PickedMovie
 	const past = phaseOf(night.scheduledAt?.toDate() ?? null) === 'past'
 	return (
@@ -37,16 +37,13 @@ export function PickedFilm({ night, isHost }: { night: Night; isHost: boolean })
 						<Button size="sm" variant="secondary" asChild>
 							<Link href={movieHref(picked.tmdbId)}>Film details and where to watch</Link>
 						</Button>
-						{isHost && (
+						{can(role, 'settle-pick') && (
 							<Button
 								size="sm"
 								variant="ghost"
 								className="text-[#f5eee8] hover:bg-white/10 hover:text-[#f5eee8]"
 								onClick={() =>
-									user &&
-									settlePick(night, user, profile, null).catch(() =>
-										toast.error('Couldn’t reopen the vote. Try again.'),
-									)
+									actions?.picks.settle(null).catch(() => toast.error('Couldn’t reopen the vote. Try again.'))
 								}
 							>
 								Reopen the vote

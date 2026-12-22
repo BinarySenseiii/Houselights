@@ -33,7 +33,6 @@ const toNight = (id: string, d: DocumentData): Night => ({
 
 const NO_ITEMS: never[] = []
 
-/** A live list from a query, with loading and error states. `key` names the query; it reconnects when the key changes. */
 const useLive = <T>(key: string | null, q: Query | null, map: (id: string, d: DocumentData) => T, label: string) => {
 	const value = useSubscription<{ items: T[]; error: boolean }>(key, emit =>
 		onSnapshot(
@@ -83,7 +82,6 @@ export const useNight = (id?: string): NightState =>
 		onSnapshot(
 			nightDoc(id as string),
 			snap => emit(snap.exists() ? { status: 'ready', night: toNight(snap.id, snap.data()) } : { status: 'missing' }),
-			// Not a member (or signed out): the rules refuse the read, which looks the same as missing.
 			() => emit({ status: 'missing' }),
 		),
 	) ?? LOADING
@@ -111,7 +109,6 @@ export const useNightParts = (id: string | undefined, enabled: boolean) => {
 	return { picks: picks.items, votes: votes.items, messages: messages.items, loading: picks.loading || votes.loading }
 }
 
-/** Public profiles for a list of uids, for names and photos. */
 export const useProfiles = (uids: string[]) => {
 	const results = useQueries({
 		queries: uids.map(uid => ({

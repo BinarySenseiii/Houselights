@@ -29,7 +29,6 @@ describe('groupNights', () => {
 				night('undated-new', null, 2),
 				night('last-week', '2026-12-13T20:00:00Z'),
 				night('earlier', '2026-12-01T20:00:00Z'),
-				// Started two hours ago: still on.
 				night('tonight', '2026-12-20T10:00:00Z'),
 			],
 			now,

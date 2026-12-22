@@ -7,13 +7,14 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { useAuth } from '@/features/auth/auth-provider'
 import { inviteState, inviteUrl, shareText, whatsappHref } from '@/features/movie-night/invite'
 import { NIGHT_MEMBERS_MAX, formatWhen, phaseOf } from '@/features/movie-night/logic'
-import { createInviteLink, turnOffInviteLink, type Night } from '@/features/movie-night/night-repository'
+import { type Night } from '@/features/movie-night/night-repository'
+import { useNightActions } from '@/features/movie-night/use-night-actions'
 import { useInvite } from '@/features/movie-night/use-invite'
 import { useClientValue } from '@/hooks/use-client-value'
 import { useNow } from '@/hooks/use-now'
+import { can, type NightRole } from '@/features/movie-night/night-roles'
 
 function WhatsAppMark() {
 	return (
@@ -28,9 +29,9 @@ const untilLabel = (ms: number) =>
 
 const canWebShare = () => typeof navigator.share === 'function'
 
-/** The night's shareable link: copy it, send it on WhatsApp or the device's share sheet. Hosts can replace or turn it off. */
-export function InviteLinkPanel({ night, isHost }: { night: Night; isHost: boolean }) {
-	const { user, profile } = useAuth()
+export function InviteLinkPanel({ night, role }: { night: Night; role: NightRole }) {
+	const canManage = can(role, 'manage-invite-link')
+	const actions = useNightActions(night)
 	const invite = useInvite(night.inviteCode)
 	const [busy, setBusy] = useState(false)
 	const [copied, setCopied] = useState(false)
@@ -56,10 +57,10 @@ export function InviteLinkPanel({ night, isHost }: { night: Night; isHost: boole
 	}
 
 	const makeLink = async (replacing: boolean) => {
-		if (!user) return
+		if (!actions) return
 		setBusy(true)
 		try {
-			const code = await createInviteLink(night, user, profile)
+			const code = await actions.link.create()
 			await copy(
 				inviteUrl(window.location.origin, code),
 				replacing ? 'New link copied. The old one no longer works.' : 'Invite link copied',
@@ -119,7 +120,7 @@ export function InviteLinkPanel({ night, isHost }: { night: Night; isHost: boole
 							</Button>
 						)}
 					</div>
-					{isHost && (
+					{canManage && (
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
 								<Button size="icon-sm" variant="ghost" aria-label="Invite link options">
@@ -131,7 +132,8 @@ export function InviteLinkPanel({ night, isHost }: { night: Night; isHost: boole
 								<DropdownMenuItem
 									variant="destructive"
 									onSelect={() =>
-										turnOffInviteLink(night)
+										actions?.link
+											.turnOff()
 											.then(() => toast.success('Invite link turned off'))
 											.catch(() => toast.error('Couldn’t turn the link off. Try again.'))
 									}
@@ -147,7 +149,7 @@ export function InviteLinkPanel({ night, isHost }: { night: Night; isHost: boole
 				</p>
 			</div>
 		)
-	else if (isHost)
+	else if (canManage)
 		body = (
 			<div className="space-y-3">
 				<p className="text-sm text-muted-foreground">

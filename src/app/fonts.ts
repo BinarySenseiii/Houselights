@@ -1,6 +1,5 @@
 import localFont from 'next/font/local'
 
-/** Display: Big Shoulders Display, a condensed marquee face for titles. Self-hosted (OFL), no Google request. */
 export const displayFont = localFont({
 	src: [
 		{ path: './fonts/big-shoulders-display-latin-wght-normal.woff2', weight: '100 900', style: 'normal' },
@@ -11,7 +10,6 @@ export const displayFont = localFont({
 	fallback: ['Impact', 'Arial Narrow', 'sans-serif'],
 })
 
-/** Text: Instrument Sans, quiet and legible for everything else. Self-hosted (OFL). */
 export const textFont = localFont({
 	src: [
 		{ path: './fonts/instrument-sans-latin-wght-normal.woff2', weight: '400 700', style: 'normal' },

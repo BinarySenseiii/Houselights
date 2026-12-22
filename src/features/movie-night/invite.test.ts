@@ -32,7 +32,6 @@ describe('invite codes', () => {
 		expect(isInviteCode(a)).toBe(true)
 	})
 	it('skips biased bytes', () => {
-		// 248–255 would favour the first letters, so they are dropped.
 		let calls = 0
 		const code = generateInviteCode(4, b => {
 			calls++

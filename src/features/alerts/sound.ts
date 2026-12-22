@@ -1,12 +1,5 @@
-/**
- * Notification chimes, made with the Web Audio API: no sound files to download and nothing to license.
- * Browsers only allow audio after the person has interacted with the page, so the audio context starts
- * suspended and is resumed on the first click or key press (see unlockAudioOnInteraction).
- */
-
 export type Chime = 'notify' | 'chat' | 'afk'
 
-// [frequency in Hz, start offset in seconds]: soft sine notes, a gentle rising interval.
 const NOTES: Record<Chime, [number, number][]> = {
 	notify: [
 		[880, 0],
@@ -20,7 +13,6 @@ const NOTES: Record<Chime, [number, number][]> = {
 	],
 }
 const VOLUME = 0.16
-// A burst of messages makes one chime, not a rattle.
 const MIN_GAP_MS = 1500
 
 type AudioContextClass = typeof AudioContext
@@ -38,14 +30,12 @@ const getContext = () => {
 
 export const audioSupported = () => getContext() !== null
 
-/** Call from a click or key press: browsers only start audio inside one. */
 export const unlockAudio = async () => {
 	const ctx = getContext()
 	if (ctx && ctx.state === 'suspended') await ctx.resume().catch(() => undefined)
 	return ctx?.state === 'running'
 }
 
-/** Resumes audio on the first interaction anywhere on the page. Returns a cleanup function. */
 export const unlockAudioOnInteraction = () => {
 	if (typeof window === 'undefined') return () => undefined
 	const events = ['pointerdown', 'keydown', 'touchstart'] as const
@@ -58,7 +48,6 @@ export const unlockAudioOnInteraction = () => {
 	return () => events.forEach(e => window.removeEventListener(e, handler))
 }
 
-/** Plays a chime if audio is allowed. Returns false when the browser hasn't allowed sound yet. */
 export const playChime = (kind: Chime, { force = false } = {}) => {
 	const ctx = getContext()
 	if (!ctx || ctx.state !== 'running') return false

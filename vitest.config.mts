@@ -6,10 +6,20 @@ export default defineConfig({
 	plugins: [react()],
 	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 	test: {
-		environment: 'node',
-		include: ['src/**/*.test.{ts,tsx}'],
 		setupFiles: ['./vitest.setup.ts'],
 		restoreMocks: true,
 		coverage: { include: ['src/features/**', 'src/server/**', 'src/lib/**'] },
+		projects: [
+			{
+				extends: true,
+				test: {
+					name: 'logic',
+					environment: 'node',
+					include: ['src/**/*.test.ts'],
+					exclude: ['src/**/*.rules.test.ts'],
+				},
+			},
+			{ extends: true, test: { name: 'hooks', environment: 'jsdom', include: ['src/**/*.test.tsx'] } },
+		],
 	},
 })

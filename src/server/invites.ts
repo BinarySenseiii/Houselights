@@ -6,11 +6,6 @@ type Value = { stringValue?: string; booleanValue?: boolean; timestampValue?: st
 const str = (v?: Value) => v?.stringValue ?? ''
 const time = (v?: Value) => (v?.timestampValue ? Date.parse(v.timestampValue) : null)
 
-/**
- * Reads an invite link's preview on the server, so the join page (and the link preview in WhatsApp and other
- * apps) shows the night straight away. The invite is readable by anyone holding its code, so no credentials
- * are needed. Returns null when there's no such invite, and undefined when Firestore couldn't be reached.
- */
 export const fetchInvite = async (code: string): Promise<InviteInfo | null | undefined> => {
 	const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
 	if (!projectId || !isInviteCode(code)) return isInviteCode(code) ? undefined : null

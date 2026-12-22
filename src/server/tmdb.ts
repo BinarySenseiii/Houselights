@@ -13,11 +13,6 @@ import {
 } from '@/features/movies/movie'
 import { serverEnv } from './env'
 
-/**
- * TMDB, called from the server only: the API key never reaches the browser. Lists and details are cached
- * for hours with Next.js `use cache`; searches for minutes.
- */
-
 const BASE = 'https://api.themoviedb.org/3'
 
 export class TmdbError extends Error {
@@ -70,7 +65,6 @@ const toPage = (raw: Raw): MoviePage => ({
 		.filter(m => num(m.id) > 0 && !m.adult)
 		.map(toSummary),
 	page: num(raw.page, 1),
-	// TMDB refuses pages past 500.
 	totalPages: Math.min(500, num(raw.total_pages, 1)),
 })
 
@@ -129,7 +123,6 @@ const toProviders = (list: unknown): WatchProvider[] =>
 		logoPath: path(p.logo_path),
 	}))
 
-/** Full details with credits, trailer, where to watch and related films, in one TMDB request. Null if missing. */
 export async function getMovie(id: number): Promise<MovieDetails | null> {
 	'use cache'
 	cacheLife('hours')
@@ -180,8 +173,6 @@ export async function getMovie(id: number): Promise<MovieDetails | null> {
 		trailerKey:
 			trailer && typeof trailer.key === 'string' && /^[A-Za-z0-9_-]{11}$/.test(trailer.key) ? trailer.key : null,
 		providers,
-		// TMDB's recommendations (what viewers of this film also watched) are far closer than its keyword-based
-		// "similar" list; similar is only the fallback for films too obscure to have recommendations.
 		similar: (() => {
 			const recommended = toPage((raw.recommendations ?? {}) as Raw).results
 			return (recommended.length ? recommended : toPage((raw.similar ?? {}) as Raw).results).slice(0, 12)

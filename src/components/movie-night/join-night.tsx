@@ -11,8 +11,9 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Spinner } from '@/components/ui/spinner'
 import { useAuth } from '@/features/auth/auth-provider'
 import { inviteState, isInviteCode, type InviteInfo, type InviteState } from '@/features/movie-night/invite'
-import { formatWhen } from '@/features/movie-night/logic'
-import { isMemberOf, joinWithInvite, loadInvite, nightHref } from '@/features/movie-night/night-repository'
+import { formatWhen, nightHref } from '@/features/movie-night/logic'
+import { isMemberOf, joinWithInvite, loadInvite } from '@/features/movie-night/night-repository'
+import { useMe } from '@/features/movie-night/use-night-actions'
 import { useNow } from '@/hooks/use-now'
 
 const DEAD_LINK: Record<Exclude<InviteState, 'valid'>, (invite: InviteInfo) => { title: string; body: string }> = {
@@ -34,9 +35,9 @@ function Centered({ children }: { children: React.ReactNode }) {
 	return <div className="mx-auto grid min-h-[60vh] max-w-xl place-items-center px-4 py-16">{children}</div>
 }
 
-/** /join/{code}: someone opened an invite link. Sign in if needed, then join with one click. */
 export function JoinNight({ code, initial }: { code: string; initial: InviteInfo | null | undefined }) {
-	const { user, profile, status } = useAuth()
+	const { user, status } = useAuth()
+	const me = useMe()
 	const params = useSearchParams()
 	const { navigate } = usePageTransition()
 	const [invite, setInvite] = useState<InviteInfo | null | undefined>(
@@ -47,7 +48,6 @@ export function JoinNight({ code, initial }: { code: string; initial: InviteInfo
 	const now = useNow()
 	const autoJoin = useRef(params.get('join') === '1')
 
-	// Only when the server couldn't check the link.
 	useEffect(() => {
 		if (initial !== undefined || !isInviteCode(code)) return
 		loadInvite(code)
@@ -55,7 +55,6 @@ export function JoinNight({ code, initial }: { code: string; initial: InviteInfo
 			.catch(() => setInvite(null))
 	}, [code, initial])
 
-	// Whether they're already in the night: checked once per night and person.
 	const memberKey = invite && user ? `${invite.nightId}:${user.uid}` : null
 	const [memberOf, setMemberOf] = useState<{ key: string; member: boolean } | null>(null)
 	useEffect(() => {
@@ -65,7 +64,6 @@ export function JoinNight({ code, initial }: { code: string; initial: InviteInfo
 	}, [memberKey])
 	const member = memberKey && memberOf?.key === memberKey ? memberOf.member : null
 
-	// Already in: straight to the night.
 	useEffect(() => {
 		if (member && invite) {
 			toast.success('You’re already in this movie night')
@@ -76,16 +74,15 @@ export function JoinNight({ code, initial }: { code: string; initial: InviteInfo
 	const state = invite && now ? inviteState(invite, now) : null
 
 	const join = useCallback(async () => {
-		if (!invite || !user) return
+		if (!invite || !me) return
 		setJoining(true)
 		setError(null)
 		try {
-			await joinWithInvite(invite, user, profile)
+			await joinWithInvite(invite, me)
 			toast.success(`You’re in. Welcome to “${invite.title}”`)
 			navigate(nightHref(invite.nightId), { replace: true })
 		} catch (err) {
 			console.error(err)
-			// The link may have changed while the page was open: show why if so.
 			const fresh = await loadInvite(invite.code).catch(() => null)
 			setInvite(fresh)
 			if (fresh && inviteState(fresh, Date.now()) === 'valid')
@@ -94,9 +91,8 @@ export function JoinNight({ code, initial }: { code: string; initial: InviteInfo
 				)
 			setJoining(false)
 		}
-	}, [invite, user, profile, navigate])
+	}, [invite, me, navigate])
 
-	// Back from signing in to join: carry on without a second click.
 	useEffect(() => {
 		if (autoJoin.current && user && member === false && state === 'valid' && !joining) {
 			autoJoin.current = false

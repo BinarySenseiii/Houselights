@@ -12,7 +12,7 @@ import {
 	setDoc,
 	updateDoc,
 } from 'firebase/firestore'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { IDLE, type PlaybackState, type WatchSource } from './playback'
 
 export const liveDoc = (id: string) => doc(db, 'nights', id, 'live', 'state')
@@ -33,10 +33,6 @@ const toState = (d: Record<string, unknown> | undefined): PlaybackState =>
 			}
 		: IDLE
 
-/**
- * Estimates how far this computer's clock is from Firestore's, by writing a server timestamp and reading it
- * back. Positions are worked out in server time, so two people whose clocks disagree still line up.
- */
 export const useServerOffset = (nightId: string | undefined, enabled: boolean) => {
 	const { user, profile } = useAuth()
 	const [offset, setOffset] = useState(0)
@@ -54,7 +50,6 @@ export const useServerOffset = (nightId: string | undefined, enabled: boolean) =
 		}
 		const unsub = onSnapshot(ref, snap => {
 			const at = snap.data()?.at
-			// Only confirmed server values carry the server's clock.
 			if (!stopped && at instanceof Timestamp && !snap.metadata.hasPendingWrites) setOffset(at.toMillis() - Date.now())
 		})
 		beat()
@@ -97,7 +92,6 @@ export interface Viewer {
 	at: number
 }
 
-/** People with the screening room open, refreshed every 30 seconds; anyone silent for 75 seconds has left. */
 export const useViewers = (nightId: string | undefined, enabled: boolean) => {
 	const [viewers, setViewers] = useState<Viewer[]>([])
 	const now = useNow(15_000)
@@ -117,10 +111,8 @@ export const useViewers = (nightId: string | undefined, enabled: boolean) => {
 	return now === null ? [] : viewers.filter(v => now - v.at < 75_000)
 }
 
-/** Writes playback changes. `serverNow` turns local time into server time. */
 export const useLiveControls = (nightId: string | undefined, serverNow: () => number) => {
 	const { user } = useAuth()
-	const last = useRef(0)
 
 	const setSource = useCallback(
 		async (source: WatchSource | null, everyoneControls: boolean) => {
@@ -138,13 +130,9 @@ export const useLiveControls = (nightId: string | undefined, serverNow: () => nu
 		[nightId, user, serverNow],
 	)
 
-	/** Play, pause or seek. Calls closer than 300 ms apart are merged, so a scrub doesn't flood Firestore. */
 	const report = useCallback(
 		async (playing: boolean, position: number) => {
 			if (!nightId || !user) return
-			const now = Date.now()
-			if (now - last.current < 300) await new Promise(r => setTimeout(r, 300))
-			last.current = Date.now()
 			await updateDoc(liveDoc(nightId), {
 				playing,
 				position: Math.max(0, Math.min(position, 86_400)),
@@ -155,7 +143,6 @@ export const useLiveControls = (nightId: string | undefined, serverNow: () => nu
 		[nightId, user, serverNow],
 	)
 
-	/** "Start together": everyone presses play on their own service when the countdown ends. */
 	const startTogether = useCallback(
 		async (seconds = 10) => {
 			if (!nightId || !user) return

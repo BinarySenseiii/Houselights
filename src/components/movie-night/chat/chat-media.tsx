@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 'use client'
 
 import { useReducedMotion } from 'motion/react'
@@ -25,10 +24,6 @@ export function StickerView({ sticker }: { sticker: StickerMedia }) {
 	)
 }
 
-/**
- * A GIF, played as a muted looping MP4 (much lighter than a GIF file). It pauses while scrolled out of view,
- * and with reduced motion it waits for a click.
- */
 export function GifView({ gif }: { gif: GifMedia }) {
 	const reduced = useReducedMotion()
 	const video = useRef<HTMLVideoElement>(null)

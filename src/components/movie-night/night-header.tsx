@@ -23,23 +23,21 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useAuth } from '@/features/auth/auth-provider'
 import { formatWhen } from '@/features/movie-night/logic'
-import { deleteNight, leaveNight, type Night } from '@/features/movie-night/night-repository'
+import { type Night } from '@/features/movie-night/night-repository'
+import { useNightActions } from '@/features/movie-night/use-night-actions'
+import { can, isIn, type NightRole } from '@/features/movie-night/night-roles'
 
-/** The night's name, date and host, with the host's edit and delete, or a guest's leave. */
 export function NightHeader({
 	night,
-	isHost,
-	isMember,
+	role,
 	onDeparting,
 }: {
 	night: Night
-	isHost: boolean
-	isMember: boolean
+	role: NightRole
 	onDeparting: (v: boolean) => void
 }) {
-	const { user } = useAuth()
+	const actions = useNightActions(night)
 	const { navigate } = usePageTransition()
 	const [editing, setEditing] = useState(false)
 	const [confirm, setConfirm] = useState<'delete' | 'leave' | null>(null)
@@ -50,7 +48,7 @@ export function NightHeader({
 		setWorking(true)
 		onDeparting(true)
 		try {
-			await deleteNight(night.id, night.inviteCode)
+			await actions?.details.delete()
 			toast.success('Movie night deleted')
 			navigate('/nights', { replace: true })
 		} catch (err) {
@@ -64,11 +62,11 @@ export function NightHeader({
 	}
 
 	const leave = async () => {
-		if (!user) return
+		if (!actions) return
 		setWorking(true)
 		onDeparting(true)
 		try {
-			await leaveNight(night.id, user.uid)
+			await actions.guests.leave()
 			toast.success('You left the movie night')
 			navigate('/nights', { replace: true })
 		} catch (err) {
@@ -90,11 +88,11 @@ export function NightHeader({
 						<CalendarDays className="size-4" aria-hidden />
 						{when ? formatWhen(when) : 'No date yet'}
 					</span>
-					<span>Hosted by {isHost ? 'you' : night.hostName}</span>
+					<span>Hosted by {role === 'host' ? 'you' : night.hostName}</span>
 				</p>
 				{night.description && <p className="mt-4 max-w-2xl leading-7 whitespace-pre-line">{night.description}</p>}
 			</div>
-			{isMember && (
+			{isIn(role) && (
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button variant="outline" size="icon" aria-label="Movie night options">
@@ -102,7 +100,7 @@ export function NightHeader({
 						</Button>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
-						{isHost ? (
+						{can(role, 'edit') ? (
 							<>
 								<DropdownMenuItem onSelect={() => setEditing(true)}>
 									<Pencil /> Edit name, date and note
@@ -120,7 +118,7 @@ export function NightHeader({
 					</DropdownMenuContent>
 				</DropdownMenu>
 			)}
-			{isHost && <NightFormDialog open={editing} onOpenChange={setEditing} night={night} />}
+			{can(role, 'edit') && <NightFormDialog open={editing} onOpenChange={setEditing} night={night} />}
 			<AlertDialog open={!!confirm} onOpenChange={open => !working && !open && setConfirm(null)}>
 				<AlertDialogContent>
 					<AlertDialogHeader>

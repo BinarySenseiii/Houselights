@@ -1,11 +1,10 @@
 'use client'
 
 import { useAuth } from '@/features/auth/auth-provider'
-import { messagePreview } from '@/features/movie-night/chat-media'
-import { messagesRef, nightHref } from '@/features/movie-night/night-repository'
+import { type AfkVote } from '@/features/movie-night/afk'
+import { messagesRef } from '@/features/movie-night/night-repository'
 import { useMyNights } from '@/features/movie-night/use-nights'
 import { notificationsQuery } from '@/features/notifications/notification-repository'
-import { isNightNotification, notificationText } from '@/features/notifications/notification'
 import { Timestamp, limit, onSnapshot, orderBy, query } from 'firebase/firestore'
 import { usePathname } from 'next/navigation'
 import { Suspense, createContext, use, useCallback, useEffect, useMemo, type ReactNode } from 'react'
@@ -13,34 +12,26 @@ import { toast } from 'sonner'
 import { usePageTransition } from '@/components/layout/page-transition'
 import { UserAvatar } from '@/components/user/user-avatar'
 import { desktopPermission, showDesktopNotification } from './desktop'
-import { type AlertKind, chatAlertText, claimOnce, isFresh, planAlert } from './logic'
+import { createAlertFeed, nightsToWatch, type AlertInput } from './alert-feed'
+import { type AlertKind, claimOnce, planAlert } from './logic'
 import { getAlertPrefs } from './prefs'
 import { type Chime, playChime, unlockAudioOnInteraction } from './sound'
 
-export interface AlertInput {
-	/** Stable id for the thing being announced, so it alerts once however many times it's seen. */
-	id: string
-	kind: AlertKind
-	title: string
-	body: string
-	href: string
-	icon?: string
+interface AlertsApi {
+	alert: (input: AlertInput) => void
+	afk: (nightId: string, vote: AfkVote | null, serverNow: number) => void
 }
 
-const AlertsContext = createContext<{ alert: (input: AlertInput) => void }>({ alert: () => undefined })
+const AlertsContext = createContext<AlertsApi>({ alert: () => undefined, afk: () => undefined })
+export type { AlertInput }
 export const useAlerts = () => use(AlertsContext)
 
 const CHIME: Record<AlertKind, Chime> = { notification: 'notify', chat: 'chat', afk: 'afk' }
-// At most this many movie nights are watched for new chat messages: the most recently active ones.
-const CHAT_NIGHTS = 10
 
-// ---- Which tab is in front ---------------------------------------------------------------------------------
-// The tab the person is looking at handles alerts; it notes itself here so hidden tabs stay quiet.
 const VISIBLE_KEY = 'hl-visible-tab'
 const VISIBLE_STALE_MS = 90_000
 const tabId = typeof window === 'undefined' ? '' : Math.random().toString(36).slice(2)
 
-/** In front: the tab is showing and its window has focus (not just uncovered behind another app). */
 const inFront = () => typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()
 
 const markTab = (path: string) => {
@@ -48,9 +39,7 @@ const markTab = (path: string) => {
 		if (inFront()) window.localStorage.setItem(VISIBLE_KEY, JSON.stringify({ id: tabId, path, at: Date.now() }))
 		else if (JSON.parse(window.localStorage.getItem(VISIBLE_KEY) || '{}').id === tabId)
 			window.localStorage.removeItem(VISIBLE_KEY)
-	} catch {
-		// Storage blocked: each tab decides alone.
-	}
+	} catch {}
 }
 
 const otherTabInFront = () => {
@@ -89,10 +78,6 @@ const AlertToast = ({
 	</button>
 )
 
-/**
- * Chimes, in-app toasts and desktop notifications for new notifications, chat messages in your movie nights,
- * and AFK votes (sent in by the screening room through useAlerts). Everything is free and browser-native.
- */
 export function AlertsProvider({ children }: { children: ReactNode }) {
 	const { navigate } = usePageTransition()
 	const { user } = useAuth()
@@ -100,7 +85,6 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
 
 	useEffect(() => unlockAudioOnInteraction(), [])
 
-	// Keep track of which tab is in front.
 	useEffect(() => {
 		const update = () => markTab(window.location.pathname)
 		update()
@@ -155,83 +139,71 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
 		[navigate],
 	)
 
-	// New notifications under the bell.
+	const feed = useMemo(() => (user ? createAlertFeed(user.uid) : null), [user])
+
 	useEffect(() => {
-		if (!user) return
-		let first = true
+		if (!user || !feed) return
+		const source = feed.notifications()
 		return onSnapshot(
 			notificationsQuery(user.uid),
-			snap => {
-				if (first) {
-					// What was already there when the app opened isn't news.
-					first = false
-					return
-				}
-				for (const change of snap.docChanges()) {
-					if (change.type !== 'added') continue
-					const n = change.doc.data({ serverTimestamps: 'estimate' })
-					if (!isNightNotification({ type: String(n.type) })) continue
-					if (!isFresh(millis(n.createdAt), Date.now())) continue
-					alert({
-						id: `n:${change.doc.id}`,
-						kind: 'notification',
-						title: n.actorName || 'Someone',
-						body: notificationText(n.type, n.subject ?? ''),
-						href: n.href || '/',
-						icon: n.actorPhoto,
-					})
-				}
-			},
+			snap =>
+				source
+					.snapshot(
+						snap
+							.docChanges()
+							.filter(c => c.type === 'added')
+							.map(c => {
+								const n = c.doc.data({ serverTimestamps: 'estimate' })
+								return {
+									id: c.doc.id,
+									type: String(n.type),
+									actorName: n.actorName,
+									actorPhoto: n.actorPhoto,
+									subject: n.subject,
+									href: n.href,
+									createdAt: millis(n.createdAt),
+								}
+							}),
+					)
+					.forEach(alert),
 			err => console.error('Could not listen for notifications', err),
 		)
-	}, [user, alert])
+	}, [user, feed, alert])
 
-	// New chat messages in your most recently active movie nights. A night you've only just created has no
-	// server timestamp yet and isn't on the server, so its chat can't be read until it is.
-	const watched = useMemo(
-		() =>
-			nights
-				.filter(n => n.createdAt !== null)
-				.sort((a, b) => (millis(b.updatedAt) ?? 0) - (millis(a.updatedAt) ?? 0))
-				.slice(0, CHAT_NIGHTS)
-				.map(n => ({ id: n.id, title: n.title })),
-		[nights],
-	)
-	const watchedKey = watched.map(n => `${n.id}:${n.title}`).join('|')
+	const watchedKey = useMemo(() => JSON.stringify(nightsToWatch(nights)), [nights])
 	useEffect(() => {
-		if (!user || !watched.length) return
+		const watched: { id: string; title: string }[] = JSON.parse(watchedKey)
+		if (!feed || !watched.length) return
 		const stops = watched.map(night => {
-			let first = true
+			const source = feed.chat(night)
 			return onSnapshot(
 				query(messagesRef(night.id), orderBy('createdAt', 'desc'), limit(1)),
-				snap => {
-					if (first) {
-						first = false
-						return
-					}
-					for (const change of snap.docChanges()) {
-						if (change.type !== 'added') continue
-						const m = change.doc.data({ serverTimestamps: 'estimate' })
-						if (m.uid === user.uid || !isFresh(millis(m.createdAt), Date.now())) continue
-						const text = chatAlertText(m.name || 'Someone', night.title, messagePreview(m))
-						alert({
-							id: `m:${night.id}:${change.doc.id}`,
-							kind: 'chat',
-							...text,
-							href: nightHref(night.id),
-							icon: m.photo,
-						})
-					}
-				},
+				snap =>
+					source
+						.snapshot(
+							snap
+								.docChanges()
+								.filter(c => c.type === 'added')
+								.map(c => {
+									const m = c.doc.data({ serverTimestamps: 'estimate' })
+									return { ...m, id: c.doc.id, uid: String(m.uid), createdAt: millis(m.createdAt) }
+								}),
+						)
+						.forEach(alert),
 				err => console.error('Could not listen for chat', err),
 			)
 		})
 		return () => stops.forEach(stop => stop())
-		// watchedKey stands in for the list, which is rebuilt on every render.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [user, watchedKey, alert])
+	}, [feed, watchedKey, alert])
 
-	// Development only: lets an alert be sent from the console to check sounds and notifications end to end.
+	const afk = useCallback(
+		(nightId: string, vote: AfkVote | null, serverNow: number) => {
+			const input = feed?.afk(nightId, vote, serverNow)
+			if (input) alert(input)
+		},
+		[feed, alert],
+	)
+
 	useEffect(() => {
 		if (process.env.NODE_ENV === 'production') return
 		const w = window as unknown as { __hlAlert?: typeof alert }
@@ -241,7 +213,7 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
 		}
 	}, [alert])
 
-	const value = useMemo(() => ({ alert }), [alert])
+	const value = useMemo(() => ({ alert, afk }), [alert, afk])
 	return (
 		<AlertsContext value={value}>
 			{children}
@@ -252,7 +224,6 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
 	)
 }
 
-/** Notes this tab's new address after each navigation, so other tabs know what it's showing. */
 function TabMarker() {
 	const pathname = usePathname()
 	useEffect(() => markTab(pathname), [pathname])

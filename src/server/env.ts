@@ -1,7 +1,6 @@
 import 'server-only'
 import { z } from 'zod'
 
-/** Server-only secrets. Importing this from a client component fails the build. */
 const schema = z.object({
 	TMDB_API_KEY: z.string().min(1).optional(),
 	KLIPY_API_KEY: z.string().min(1).optional(),

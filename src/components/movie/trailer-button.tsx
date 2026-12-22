@@ -4,7 +4,6 @@ import { Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 
-/** Plays the official trailer from YouTube in a dialog, without cookies until you press play. */
 export function TrailerButton({ youtubeKey, title }: { youtubeKey: string; title: string }) {
 	return (
 		<Dialog>

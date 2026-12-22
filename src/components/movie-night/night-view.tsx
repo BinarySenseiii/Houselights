@@ -16,25 +16,19 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/features/auth/auth-provider'
 import { useLiveState } from '@/features/movie-night/use-live-playback'
 import { useNight, useNightParts } from '@/features/movie-night/use-nights'
+import { countedVotes, isIn, roleIn } from '@/features/movie-night/night-roles'
 
-/** A movie night: what's on, who's coming, the shortlist and the chat. */
 export function NightView({ params }: { params: Promise<{ nightId: string }> }) {
 	const { nightId } = use(params)
 	const { user } = useAuth()
 	const state = useNight(nightId)
 	const night = state.status === 'ready' ? state.night : null
-	const isMember = !!night && !!user && night.members.includes(user.uid)
-	const isInvited = !!night && !!user && night.invited.includes(user.uid)
-	const isHost = !!night && night.hostUid === user?.uid
+	const role = night ? roleIn(night, user?.uid) : 'outsider'
+	const isMember = isIn(role)
 	const parts = useNightParts(nightId, isMember)
 	const live = useLiveState(nightId, isMember)
-	// Set while deleting or leaving, so the page doesn't flash "not available" on its way out.
 	const [departing, setDeparting] = useState(false)
-	// Votes from people no longer in the night don't count.
-	const votes = useMemo(
-		() => (night ? parts.votes.filter(v => night.members.includes(v.uid)) : []),
-		[parts.votes, night],
-	)
+	const votes = useMemo(() => (night ? countedVotes(night, parts.votes) : []), [parts.votes, night])
 
 	if (state.status === 'loading' || (state.status === 'missing' && departing))
 		return (
@@ -74,10 +68,10 @@ export function NightView({ params }: { params: Promise<{ nightId: string }> }) 
 				← Your movie nights
 			</Link>
 			<div className="mt-4">
-				<NightHeader night={night} isHost={isHost} isMember={isMember} onDeparting={setDeparting} />
+				<NightHeader night={night} role={role} onDeparting={setDeparting} />
 			</div>
 
-			{isInvited ? (
+			{role === 'invited' ? (
 				<Empty className="mt-10 max-w-xl border">
 					<EmptyHeader>
 						<EmptyMedia variant="icon">
@@ -97,12 +91,12 @@ export function NightView({ params }: { params: Promise<{ nightId: string }> }) 
 			) : (
 				<div className="mt-8 space-y-6">
 					{isMember && <EnableAlertsPrompt />}
-					{isMember && <ScreeningBanner nightId={night.id} source={live.state.source} isHost={isHost} />}
+					{isMember && <ScreeningBanner nightId={night.id} source={live.state.source} role={role} />}
 					<div className="grid gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
 						<div className="space-y-6">
-							{night.picked && <PickedFilm night={night} isHost={isHost} />}
-							{!night.picked && <Shortlist night={night} picks={parts.picks} votes={votes} isHost={isHost} />}
-							<GuestList night={night} isHost={isHost} />
+							{night.picked && <PickedFilm night={night} role={role} />}
+							{!night.picked && <Shortlist night={night} picks={parts.picks} votes={votes} role={role} />}
+							<GuestList night={night} role={role} />
 						</div>
 						<div className="lg:sticky lg:top-20 lg:self-start">
 							<NightChat night={night} messages={parts.messages} maxHeight={520} />

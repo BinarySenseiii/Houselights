@@ -39,7 +39,6 @@ interface AuthContextValue {
 	user: User | null
 	profile: Profile | null
 	status: AuthStatus
-	/** Whether this account signs in with a password (and so can verify its email and reset its password). */
 	usesPassword: boolean
 	signInWithGoogle: () => Promise<void>
 	signInWithEmail: (email: string, password: string) => Promise<void>
@@ -55,15 +54,10 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 const continueUrl = (path: string) =>
 	typeof window === 'undefined' ? undefined : { url: `${window.location.origin}${path}` }
 
-/**
- * Who's signed in, their public profile, and every way to sign in, up or out. Accounts are Firebase Auth;
- * the profile (name, photo, username) lives in profiles/{uid} and is created on first sign-in.
- */
 export function AuthProvider({ children }: { children: ReactNode }) {
 	const [user, setUser] = useState<User | null>(null)
 	const [profile, setProfile] = useState<Profile | null>(null)
 	const [status, setStatus] = useState<AuthStatus>(isFirebaseConfigured ? 'loading' : 'signed-out')
-	// Bumped after reload() so consumers see changes to the same User object (emailVerified).
 	const [, setVersion] = useState(0)
 
 	useEffect(() => {
@@ -80,7 +74,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 	useEffect(() => {
 		if (!user) return
-		// Listen straight away: on a first sign-in the profile appears once ensureAccount creates it.
 		const unsubscribe = onSnapshot(
 			profileDoc(user.uid),
 			snap => {
@@ -117,12 +110,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 	const signUpWithEmail = useCallback(async ({ name, username, email, password }: SignUpInput) => {
 		requireFirebase()
-		// Checked before the account exists, so a taken name doesn't leave a half-made account behind.
 		if (!(await isUsernameAvailable(username))) throw new UsernameTakenError()
 		const { user: created } = await createUserWithEmailAndPassword(auth, email.trim(), password)
 		await updateProfile(created, { displayName: name.trim() })
 		await ensureAccount(created, name)
-		// The auth listener may have made the profile first, under a default name.
 		await saveDisplayName(created.uid, name)
 		await claimUsername(created.uid, null, username)
 		await sendEmailVerification(created, continueUrl('/nights')).catch(() => undefined)

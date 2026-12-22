@@ -19,85 +19,25 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { UserAvatar } from '@/components/user/user-avatar'
 import { useAlerts } from '@/features/alerts/alerts-provider'
 import { useAuth } from '@/features/auth/auth-provider'
-import { deadlineOf, hasVoted } from '@/features/movie-night/afk'
-import { nightHref } from '@/features/movie-night/night-repository'
-import {
-	DRIFT_LIMIT,
-	expectedPosition,
-	needsSeek,
-	type PlaybackState,
-	type WatchSource,
-} from '@/features/movie-night/playback'
+import { nightHref } from '@/features/movie-night/logic'
+import { expectedPosition, type WatchSource } from '@/features/movie-night/playback'
 import { useAfkVote } from '@/features/movie-night/use-afk-vote'
 import { useLiveControls, useLiveState, useServerOffset, useViewers } from '@/features/movie-night/use-live-playback'
 import { useNight, useNightParts } from '@/features/movie-night/use-nights'
+import { useScreeningSync } from '@/features/movie-night/use-screening-sync'
+import { afkVoters, can, canControlPlayback, isIn, roleIn } from '@/features/movie-night/night-roles'
 
-// Video files seek almost instantly, so they can be held closer to the host than YouTube, whose seeks rebuffer.
-const PLAYING_LIMIT = { url: 0.8, youtube: DRIFT_LIMIT, external: DRIFT_LIMIT } as const
-// A paused picture should be the host's exact frame.
-const PAUSED_LIMIT = 0.25
-
-/**
- * Keeps a player where the shared state says it should be: playing or paused, and close to the shared
- * position. Runs on every change and every two seconds. Reports when the browser blocks playback until the
- * viewer clicks.
- */
-function useFollow(
-	player: React.RefObject<PlayerHandle | null>,
-	state: PlaybackState,
-	serverNow: () => number,
-	active: boolean,
-) {
-	const [blocked, setBlocked] = useState(false)
-	// Bumped when a player becomes ready, to sync it straight away rather than at the next two-second tick.
-	const [nudge, setNudge] = useState(0)
-	useEffect(() => {
-		if (!active) return
-		const apply = async () => {
-			const p = player.current
-			if (!p) return
-			const target = expectedPosition(state, serverNow())
-			if (state.playing) {
-				if (needsSeek(p.getTime(), target, PLAYING_LIMIT[state.source?.kind ?? 'youtube'])) p.seek(target)
-				setBlocked(p.isPaused() ? !(await p.play()) : false)
-			} else {
-				if (!p.isPaused()) p.pause()
-				if (needsSeek(p.getTime(), target, PAUSED_LIMIT)) p.seek(target)
-			}
-		}
-		const first = setTimeout(apply, 0)
-		const t = setInterval(apply, 2000)
-		return () => {
-			clearTimeout(first)
-			clearInterval(t)
-		}
-		// `nudge` isn't read inside: a new value only re-runs the effect to sync now.
-	}, [player, state, serverNow, active, nudge])
-
-	/** From a click, so the browser allows sound: jump to the room's position and play. */
-	const retry = async () => {
-		const p = player.current
-		if (!p) return
-		p.seek(expectedPosition(state, serverNow()))
-		setBlocked(!(await p.play()))
-	}
-	const resync = useCallback(() => setNudge(n => n + 1), [])
-	return { blocked: active && blocked, retry, resync }
-}
-
-/** The stage is always dark: the house lights are down in here, whatever the site's theme. */
 function Theatre({ children }: { children: React.ReactNode }) {
 	return <div className="dark grain relative min-h-[calc(100dvh-4rem)] bg-background text-foreground">{children}</div>
 }
 
-/** /nights/{id}/screening: everyone in the night watches the same thing at the same moment. */
 export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }> }) {
 	const { nightId } = use(params)
 	const { user } = useAuth()
 	const nightState = useNight(nightId)
 	const night = nightState.status === 'ready' ? nightState.night : null
-	const isMember = !!night && !!user && night.members.includes(user.uid)
-	const isHost = !!night && night.hostUid === user?.uid
+	const role = night ? roleIn(night, user?.uid) : 'outsider'
+	const isMember = isIn(role)
 
 	const offset = useServerOffset(nightId, isMember)
 	const offsetRef = useRef(offset)
@@ -111,33 +51,25 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 	const parts = useNightParts(nightId, isMember)
 	const controls = useLiveControls(nightId, serverNow)
 	const afk = useAfkVote(nightId, isMember, serverNow)
-	const { alert } = useAlerts()
-	const canControl = isHost || state.everyoneControls
+	const alerts = useAlerts()
+	const canControl = canControlPlayback(role, state.everyoneControls)
 	const [choosing, setChoosing] = useState(false)
 	const [playerError, setPlayerError] = useState<string | null>(null)
 
-	// A vote someone else started that you can answer: chime here, or a desktop notification if this tab is behind.
 	const afkVote = afk.vote
-	useEffect(() => {
-		if (!afkVote || !user || afkVote.status !== 'open' || afkVote.startedBy === user.uid) return
-		if (!afkVote.eligible.includes(user.uid) || hasVoted(afkVote, user.uid) || serverNow() > deadlineOf(afkVote)) return
-		alert({
-			id: `afk:${nightId}:${afkVote.startedBy}:${afkVote.startedAt}`,
-			kind: 'afk',
-			title: `${afkVote.startedByName} is going AFK`,
-			body: 'Vote now: pause the film for them?',
-			href: `/nights/${nightId}/screening`,
-		})
-	}, [afkVote, user, nightId, alert, serverNow])
+	const announceAfk = alerts.afk
+	useEffect(() => announceAfk(nightId, afkVote, serverNow()), [announceAfk, nightId, afkVote, serverNow])
 
 	const player = useRef<PlayerHandle>(null)
 	const source = state.source
-	const { blocked, retry, resync } = useFollow(
+	const { blocked, join, onLocalChange, onReady } = useScreeningSync({
 		player,
 		state,
 		serverNow,
-		isMember && !!source && source.kind !== 'external',
-	)
+		active: isMember && !!source && source.kind !== 'external',
+		canControl,
+		report: controls.report,
+	})
 	const sourceKey = `${source?.kind}:${source?.id}`
 	const [errorFor, setErrorFor] = useState(sourceKey)
 	if (errorFor !== sourceKey) {
@@ -192,14 +124,9 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 	const endScreening = () =>
 		controls.setSource(null, state.everyoneControls).catch(() => toast.error('Couldn’t end the screening. Try again.'))
 
-	const onLocalChange = (playing: boolean, position: number) => {
-		if (canControl) controls.report(playing, position)
-	}
-
 	const goAfk = async () => {
 		try {
-			// Everyone with the room open can vote; anyone not in the night is left out.
-			await afk.start(viewers.map(v => v.uid).filter(uid => night.members.includes(uid)))
+			await afk.start(afkVoters(night, viewers))
 		} catch (err) {
 			console.error(err)
 			toast.error('Couldn’t start the vote. Another one may have just started.')
@@ -212,6 +139,7 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 			toast.error('Your vote didn’t count: the vote may have just ended.')
 		})
 
+	const isHost = can(role, 'start-screening')
 	const showPicker = isHost && (choosing || !source)
 
 	return (
@@ -283,7 +211,7 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 											src={source.url}
 											poster={source.poster || undefined}
 											controls={canControl}
-											onLocalChange={onLocalChange}
+											onChange={onLocalChange}
 											onError={setPlayerError}
 										/>
 									)}
@@ -293,9 +221,9 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 											ref={player}
 											videoId={source.id}
 											controls={canControl}
-											onLocalChange={onLocalChange}
+											onChange={onLocalChange}
 											onError={setPlayerError}
-											onReady={resync}
+											onReady={onReady}
 										/>
 									)}
 									{source.kind === 'external' && (
@@ -305,7 +233,7 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 												state={state}
 												serverNow={serverNow}
 												canControl={canControl}
-												isHost={isHost}
+												role={role}
 												onPlay={() => controls.report(true, expectedPosition(state, serverNow()))}
 												onPause={() => controls.report(false, expectedPosition(state, serverNow()))}
 												onRestart={() =>
@@ -327,7 +255,7 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 									)}
 									{blocked && source.kind !== 'external' && (
 										<div className="absolute inset-0 grid place-items-center bg-black/75">
-											<Button size="lg" onClick={retry}>
+											<Button size="lg" onClick={join}>
 												<Play className="fill-current" /> Join the screening
 											</Button>
 										</div>

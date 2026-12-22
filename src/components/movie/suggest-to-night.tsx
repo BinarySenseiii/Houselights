@@ -17,15 +17,13 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuth } from '@/features/auth/auth-provider'
-import { phaseOf } from '@/features/movie-night/logic'
-import { addPick, nightHref } from '@/features/movie-night/night-repository'
+import { nightHref, phaseOf } from '@/features/movie-night/logic'
+import { nightActions } from '@/features/movie-night/night-repository'
+import { useMe } from '@/features/movie-night/use-night-actions'
 import { useMyNights } from '@/features/movie-night/use-nights'
 import { posterUrl, type MovieSummary } from '@/features/movies/movie'
+import { can, roleIn } from '@/features/movie-night/night-roles'
 
-/**
- * Adds a film to the shortlist of one of your upcoming movie nights. Signed-out visitors are sent to sign up
- * and brought back to the film afterwards.
- */
 export function SuggestToNight({ movie, variant = 'button' }: { movie: MovieSummary; variant?: 'button' | 'icon' }) {
 	const { user, status } = useAuth()
 	const { navigate } = usePageTransition()
@@ -80,13 +78,13 @@ export function SuggestToNight({ movie, variant = 'button' }: { movie: MovieSumm
 }
 
 function NightChoices({ movie, onDone, userId }: { movie: MovieSummary; onDone: () => void; userId: string }) {
-	const { user, profile } = useAuth()
+	const me = useMe()
 	const { navigate } = usePageTransition()
 	const { nights, loading } = useMyNights()
 	const [busy, setBusy] = useState<string | null>(null)
 	const [added, setAdded] = useState<Set<string>>(new Set())
 	const upcoming = nights
-		.filter(n => n.members.includes(userId) && phaseOf(n.scheduledAt?.toDate() ?? null) !== 'past')
+		.filter(n => can(roleIn(n, userId), 'suggest') && phaseOf(n.scheduledAt?.toDate() ?? null) !== 'past')
 		.sort((a, b) => (a.scheduledAt?.toMillis() ?? Infinity) - (b.scheduledAt?.toMillis() ?? Infinity))
 
 	if (loading)
@@ -116,10 +114,10 @@ function NightChoices({ movie, onDone, userId }: { movie: MovieSummary; onDone: 
 							type="button"
 							disabled={!!busy || done}
 							onClick={async () => {
-								if (!user) return
+								if (!me) return
 								setBusy(night.id)
 								try {
-									await addPick(night.id, user, profile, {
+									await nightActions(night, me).picks.add({
 										tmdbId: String(movie.id),
 										title: movie.title,
 										year: movie.year,

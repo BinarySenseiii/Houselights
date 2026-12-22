@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 'use client'
 
 import { Search, SmilePlus, X } from 'lucide-react'
@@ -30,7 +29,6 @@ import { cn } from '@/lib/utils'
 
 const PANEL_HEIGHT = 340
 
-/** Debounces a value, for searching a moment after typing stops. */
 function useDebounced<T>(value: T, ms = 350) {
 	const [debounced, setDebounced] = useState(value)
 	useEffect(() => {
@@ -40,7 +38,6 @@ function useDebounced<T>(value: T, ms = 350) {
 	return debounced
 }
 
-/** A popover on desktop, a bottom sheet on phones: the same panel either way. */
 function PickerShell({
 	label,
 	icon,
@@ -152,7 +149,6 @@ function SearchBox({
 	)
 }
 
-/** KLIPY results in two masonry columns, loading the next page as the end scrolls into view. */
 function KlipyGrid({ type, q, onPick }: { type: KlipyType; q: string; onPick: (r: KlipyResult) => void }) {
 	const query = useKlipy(type, q, true)
 	const sentinel = useRef<HTMLDivElement>(null)
@@ -243,7 +239,6 @@ export const stickerFromResult = (r: KlipyResult): StickerMedia => ({
 	alt: r.title.slice(0, 100),
 })
 
-/** The GIF button and its search panel (KLIPY). */
 export function GifPicker({ onPick, disabled }: { onPick: (gif: GifMedia) => void; disabled?: boolean }) {
 	const [open, setOpen] = useState(false)
 	const [q, setQ] = useState('')
@@ -276,7 +271,6 @@ export function GifPicker({ onPick, disabled }: { onPick: (gif: GifMedia) => voi
 	)
 }
 
-/** The sticker button: the built-in animated pack, plus sticker search through KLIPY. */
 export function StickerPicker({ onPick, disabled }: { onPick: (sticker: StickerMedia) => void; disabled?: boolean }) {
 	const [open, setOpen] = useState(false)
 	const [tab, setTab] = useState('pack')

@@ -16,11 +16,9 @@ export const NOTIFICATION_TYPES = [
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
-/** Houselights shows movie-night notifications only; the account may also have older ones from ReelRiot. */
 export const NIGHT_NOTIFICATION_TYPES: NotificationType[] = ['night_invite', 'night_picked', 'night_joined']
 export const isNightNotification = (n: { type: string }) => (NIGHT_NOTIFICATION_TYPES as string[]).includes(n.type)
 
-/** The three switches in Settings. Each notification type belongs to one of them. */
 export type NotifyPreference = 'likes' | 'replies' | 'collections' | 'follows' | 'mentions' | 'nights'
 export type NotifyPreferences = Record<NotifyPreference, boolean>
 export const DEFAULT_NOTIFY: NotifyPreferences = {
@@ -59,14 +57,12 @@ export const PREFERENCE_LABELS: Record<NotifyPreference, { label: string; descri
 	nights: { label: 'Movie nights', description: 'When you’re invited to a movie night, or its movie is picked.' },
 }
 
-/** users/{uid}/notifications/{id}. Written by the person who caused it; read and cleared by the recipient. */
 export interface AppNotification {
 	id: string
 	type: NotificationType
 	actorUid: string
 	actorName: string
 	actorPhoto: string
-	/** Movie or collection title the notification is about. */
 	subject: string
 	href: string
 	read: boolean
@@ -75,7 +71,6 @@ export interface AppNotification {
 
 export type NotificationInput = Pick<AppNotification, 'type' | 'subject' | 'href'>
 
-/** The sentence shown in the notification list, after the actor's name. */
 export const notificationText = (type: NotificationType, subject: string) => {
 	switch (type) {
 		case 'review_like':

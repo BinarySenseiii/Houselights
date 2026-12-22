@@ -1,4 +1,3 @@
-/** Firebase Auth error codes as sentences a person can act on. Unknown codes get a generic retry message. */
 const MESSAGES: Record<string, string> = {
 	'auth/invalid-credential': 'That email and password don’t match. Check them, or reset your password.',
 	'auth/invalid-login-credentials': 'That email and password don’t match. Check them, or reset your password.',
@@ -20,7 +19,6 @@ const MESSAGES: Record<string, string> = {
 	'auth/missing-email': 'Enter your email address.',
 }
 
-/** Codes that mean the person changed their mind, not that something failed. */
 const QUIET = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'])
 
 export const authErrorCode = (error: unknown) =>

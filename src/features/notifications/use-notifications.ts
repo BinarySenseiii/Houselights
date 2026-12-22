@@ -7,7 +7,6 @@ import { type AppNotification, DEFAULT_NOTIFY, type NotifyPreferences, normalise
 
 const NONE: AppNotification[] = []
 
-/** The signed-in user's latest notifications, live. */
 export const useNotifications = () => {
 	const { user } = useAuth()
 	const value = useSubscription<AppNotification[]>(user?.uid ?? null, emit =>
@@ -24,7 +23,6 @@ export const useNotifications = () => {
 	return { items, loading: !!user && value === undefined, unread: items.filter(n => !n.read).length }
 }
 
-/** Notification switches from users/{uid}. Missing values mean on. */
 export const useNotifyPreferences = () => {
 	const { user } = useAuth()
 	const value = useSubscription<NotifyPreferences>(user?.uid ?? null, emit =>

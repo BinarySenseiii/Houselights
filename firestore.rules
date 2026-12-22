@@ -1,7 +1,5 @@
 rules_version = '2';
 
-// ReelRiot Firestore security rules. Deploy by pasting into Firebase console > Firestore > Rules,
-// or with `firebase deploy --only firestore:rules`.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -15,16 +13,12 @@ service cloud.firestore {
     function validStatus(s) { return s == null || s in ['want', 'watching', 'watched', 'rewatch']; }
     function optionalString(v, max) { return v == null || (v is string && v.size() <= max); }
     function boundedString(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
-    // moderators/{uid} is created by hand in the console; nothing in the app can write it.
     function isModerator() { return signedIn() && exists(/databases/$(database)/documents/moderators/$(request.auth.uid)); }
-    // owner has blocked other: blocks/{owner}_{other}.
     function hasBlocked(owner, other) { return exists(/databases/$(database)/documents/blocks/$(owner + '_' + other)); }
 
-    // Private account data (email, notification switches): only its owner.
     match /users/{uid} {
       allow read, write: if isUser(uid);
 
-      // One document per listed movie. The id is the IMDb id, so duplicates are impossible.
       match /library/{movieId} {
         allow read: if isUser(uid) || libraryIsPublic(uid);
         allow delete: if isUser(uid);
@@ -40,14 +34,11 @@ service cloud.firestore {
               || (request.resource.data.userRating is int && request.resource.data.userRating >= 1 && request.resource.data.userRating <= 10));
       }
 
-      // Recently viewed movies: private.
       match /views/{movieId} {
         allow read, delete: if isUser(uid);
         allow create, update: if isUser(uid) && isImdbId(movieId) && request.resource.data.movieId == movieId;
       }
 
-      // Notifications are written by the person who caused them and read only by the recipient.
-      // Each kind is refused when the recipient has switched it off in users/{uid}.notify.
       match /notifications/{nid} {
         function wants(key) {
           let account = /databases/$(database)/documents/users/$(uid);
@@ -83,7 +74,6 @@ service cloud.firestore {
       }
     }
 
-    // Public profile. Counts and XP will be server-owned in later phases.
     match /profiles/{uid} {
       allow read: if true;
       allow create: if isUser(uid)
@@ -101,20 +91,17 @@ service cloud.firestore {
         && optionalString(request.resource.data.bio, 160)
         && request.resource.data.favoriteGenres is list && request.resource.data.favoriteGenres.size() <= 6
         && request.resource.data.isPrivate is bool
-        // A username change is only valid if this same write claims usernames/{name} for this user.
         && (request.resource.data.username == resource.data.username
             || (request.resource.data.username is string
                 && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid));
     }
 
-    // Moderators can clear a reported bio, and nothing else.
     match /profiles/{uid} {
       allow update: if isModerator()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bio', 'updatedAt'])
         && request.resource.data.bio == '';
     }
 
-    // usernames/{name} -> { uid }: keeps usernames unique.
     match /usernames/{name} {
       allow read: if true;
       allow create: if signedIn()
@@ -126,8 +113,6 @@ service cloud.firestore {
         && getAfter(profilePath(request.auth.uid)).data.username != name;
     }
 
-    // reviews/{movieId}_{uid}: one review per person per movie, with a 1-10 rating. No email is stored.
-    // Counters change only in the same batch as the reaction or reply they count.
     match /reviews/{reviewId} {
       function reviewPath() { return /databases/$(database)/documents/reviews/$(reviewId); }
       function reactionPath(uid) { return /databases/$(database)/documents/reviews/$(reviewId)/reactions/$(uid); }
@@ -175,20 +160,16 @@ service cloud.firestore {
         && request.resource.data.helpfulCount == 0
         && request.resource.data.replyCount == 0;
       allow update: if signedIn() && (
-        // The author edits their own words and rating, never the counters.
         (resource.data.uid == request.auth.uid
           && changed().hasOnly(['displayName', 'photoURL', 'username', 'body', 'rating', 'hasSpoilers', 'updatedAt'])
           && validContent(request.resource.data))
-        // Anyone else: like and helpful counters, in step with their own reaction document.
         || (resource.data.uid != request.auth.uid
           && changed().hasOnly(['likeCount', 'helpfulCount'])
           && countersMatch(request.auth.uid))
-        // Anyone: the reply counter, in step with the reply created or deleted in the same batch.
         || (changed().hasOnly(['replyCount', 'lastReplyChange']) && replyCounterValid())
       );
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isModerator());
 
-      // reactions/{uid}: one per person per review. Not on your own review.
       match /reactions/{uid} {
         allow read: if isUser(uid) || (signedIn() && authorOrModerator());
         allow create, update: if isUser(uid)
@@ -200,11 +181,9 @@ service cloud.firestore {
           && request.resource.data.helpful is bool
           && countersMatch(uid);
         allow delete: if (isUser(uid) && countersMatch(uid))
-          // The review's author (or a moderator) clears reactions when deleting the review.
           || (signedIn() && authorOrModerator() && !existsAfter(reviewPath()));
       }
 
-      // replies/{id}: two levels in the app; parentId points at another reply.
       match /replies/{replyId} {
         function replyCountMoves(step) {
           return getAfter(reviewPath()).data.get('replyCount', 0) == get(reviewPath()).data.get('replyCount', 0) + step
@@ -228,10 +207,8 @@ service cloud.firestore {
         allow update: if signedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'deleted', 'updatedAt'])
           && (
-            // Blanking a reply that others answered: its author, or the review's author.
             (request.resource.data.deleted == true && request.resource.data.body == ''
               && (resource.data.uid == request.auth.uid || authorOrModerator()))
-            // Editing your own reply.
             || (resource.data.uid == request.auth.uid && request.resource.data.deleted == false && validBody(request.resource.data))
           );
         allow delete: if signedIn() && (
@@ -241,7 +218,6 @@ service cloud.firestore {
       }
     }
 
-    // collections/{id}: public (on the owner's profile), unlisted (link only) or private (members only).
     match /collections/{cid} {
       function collPath() { return /databases/$(database)/documents/collections/$(cid); }
       function isMember(d) { return signedIn() && (d.ownerUid == request.auth.uid || request.auth.uid in d.collaborators); }
@@ -272,10 +248,8 @@ service cloud.firestore {
         && countStep() >= -1 && countStep() <= 1
         && (
           resource.data.ownerUid == request.auth.uid
-          // Collaborators change the movies, not the collection's name, visibility or members...
           || (request.auth.uid in resource.data.collaborators
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['itemCount', 'coverPosters', 'updatedAt']))
-          // ...except to leave it.
           || (request.auth.uid in resource.data.collaborators
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['collaborators', 'updatedAt'])
               && request.resource.data.collaborators == resource.data.collaborators.removeAll([request.auth.uid]))
@@ -304,7 +278,6 @@ service cloud.firestore {
           && validItem(request.resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order', 'note', 'updatedAt']);
         allow delete: if (isMember(coll()) && getAfter(collPath()).data.itemCount == coll().itemCount - 1)
-          // The owner (or a moderator) empties a collection before deleting it.
           || (signedIn() && (coll().ownerUid == request.auth.uid || isModerator()));
       }
     }
@@ -314,7 +287,6 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // follows/{follower}_{followee}. Counts come from count() queries, so there is nothing to keep in step.
     match /follows/{id} {
       allow read: if true;
       allow create: if signedIn()
@@ -326,14 +298,11 @@ service cloud.firestore {
         && exists(profilePath(request.resource.data.followee))
         && !hasBlocked(request.resource.data.followee, request.auth.uid)
         && request.resource.data.createdAt == request.time;
-      // Unfollow, or remove a follower.
-      // A missing follow can be "deleted" by either side: blocking clears both directions in one batch.
       allow delete: if signedIn() && (resource == null
         ? request.auth.uid in id.split('_')
         : (resource.data.follower == request.auth.uid || resource.data.followee == request.auth.uid));
     }
 
-    // blocks/{blocker}_{blocked}. Only the blocker sees them.
     match /blocks/{id} {
       allow read: if signedIn() && resource.data.blocker == request.auth.uid;
       allow create: if signedIn()
@@ -345,7 +314,6 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.blocker == request.auth.uid;
     }
 
-    // activity/{id}: what someone did, for their followers' feeds. Written by the person themselves.
     match /activity/{id} {
       allow read: if signedIn();
       allow create: if signedIn()
@@ -362,7 +330,6 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.actorUid == request.auth.uid || isModerator());
     }
 
-    // discussions/{id}, with comments (blanked, never removed one by one) and one poll vote per person.
     match /discussions/{did} {
       function dPath() { return /databases/$(database)/documents/discussions/$(did); }
       function commentPath(id) { return /databases/$(database)/documents/discussions/$(did)/comments/$(id); }
@@ -419,7 +386,6 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'deleted', 'updatedAt'])
           && request.resource.data.deleted == true && request.resource.data.body == ''
           && (resource.data.authorUid == request.auth.uid || authorOrMod());
-        // Only when the whole discussion goes.
         allow delete: if signedIn() && authorOrMod() && !existsAfter(dPath());
       }
 
@@ -435,7 +401,6 @@ service cloud.firestore {
       }
     }
 
-    // reports/{id}: anyone signed in can report; only moderators read and resolve.
     match /reports/{rid} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['reporterUid', 'targetType', 'targetPath', 'targetOwnerUid', 'href', 'excerpt', 'reason', 'note', 'status', 'createdAt'])
@@ -456,8 +421,6 @@ service cloud.firestore {
       allow delete: if isModerator();
     }
 
-    // nightInvites/{code}: a movie night's shareable link. Anyone holding the code can read its preview (so the
-    // join page works before signing in); nobody can list them. The host makes, updates and turns off links.
     match /nightInvites/{code} {
       function nightOf(id) { return /databases/$(database)/documents/nights/$(id); }
       function validInvite(d) {
@@ -481,7 +444,6 @@ service cloud.firestore {
         && request.resource.data.expiresAt > request.time + duration.value(13, 'd')
         && request.resource.data.expiresAt < request.time + duration.value(15, 'd')
         && request.resource.data.revoked == false;
-      // Keep the preview in step with the night, or turn the link off for good.
       allow update: if signedIn()
         && resource.data.hostUid == request.auth.uid
         && validInvite(request.resource.data)
@@ -490,7 +452,6 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
     }
 
-    // nights/{id}: private movie nights. Members (and people with a pending invite) read it; the host runs it.
     match /nights/{nid} {
       function nightPath() { return /databases/$(database)/documents/nights/$(nid); }
       function night() { return get(nightPath()).data; }
@@ -498,8 +459,6 @@ service cloud.firestore {
       function nChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
       function afkPath() { return /databases/$(database)/documents/nights/$(nid)/afk/current; }
       function joinPath() { return /databases/$(database)/documents/nights/$(nid)/joins/$(request.auth.uid); }
-      // Joining with a link: the code written to joins/{uid} in the same batch must be the night's current link,
-      // not turned off, not expired, and the night mustn't have ended (four hours after it starts).
       function joinedWithValidInvite() {
         let code = getAfter(joinPath()).data.code;
         let invite = get(/databases/$(database)/documents/nightInvites/$(code)).data;
@@ -541,25 +500,20 @@ service cloud.firestore {
         && request.resource.data.hostUid == resource.data.hostUid
         && request.resource.data.createdAt == resource.data.createdAt
         && (
-          // The host changes anything else, but only adds members who accepted (see below) or removes them.
           (request.auth.uid == resource.data.hostUid
             && resource.data.members.hasAll(request.resource.data.members))
-          // An invitee joins: moves only themselves from invited to members.
           || (request.auth.uid in resource.data.invited
             && nChanged().hasOnly(['members', 'invited', 'updatedAt'])
             && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet())
             && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet()))
-          // An invitee declines.
           || (request.auth.uid in resource.data.invited
             && nChanged().hasOnly(['invited', 'updatedAt'])
             && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet()))
-          // Someone with the invite link joins: adds only themselves (clearing any pending invite).
           || (!(request.auth.uid in resource.data.members)
             && nChanged().hasOnly(['members', 'invited', 'updatedAt'])
             && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet())
             && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet())
             && joinedWithValidInvite())
-          // A member leaves.
           || (request.auth.uid in resource.data.members && request.auth.uid != resource.data.hostUid
             && nChanged().hasOnly(['members', 'updatedAt'])
             && request.resource.data.members.toSet() == resource.data.members.toSet().difference([request.auth.uid].toSet()))
@@ -585,12 +539,9 @@ service cloud.firestore {
         allow create, update: if isUser(uid) && isNightMember()
           && request.resource.data.keys().hasOnly(['tmdbId', 'updatedAt'])
           && request.resource.data.tmdbId is string && request.resource.data.tmdbId.matches('^[0-9]{1,9}$');
-        // Your own vote, or the host clearing up when the night is deleted.
         allow delete: if isUser(uid) || (signedIn() && night().hostUid == request.auth.uid);
       }
 
-      // live/state: the screening room's shared playback. The host sets it up; members may play, pause and seek
-      // only when the host has turned on "Let everyone play and pause".
       match /live/{docId} {
         function validSource(src) {
           return src == null || (src is map
@@ -621,7 +572,6 @@ service cloud.firestore {
           || (resource.data.everyoneControls == true
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playing', 'position', 'updatedAt', 'updatedBy'])
             && request.resource.data.updatedBy == request.auth.uid)
-          // Anyone in the night may pause, but only in the same write that closes a passed AFK vote.
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playing', 'position', 'updatedAt', 'updatedBy'])
             && request.resource.data.playing == false
             && request.resource.data.updatedBy == request.auth.uid
@@ -633,9 +583,6 @@ service cloud.firestore {
         allow delete: if signedIn() && night().hostUid == request.auth.uid;
       }
 
-      // afk/current: "I'm going AFK" votes, one at a time. The starter counts as Yes; only people in the room
-      // when it starts may vote, once each. It closes when the result can't change or after `seconds`, and the
-      // result must match the votes: pause when Yes outnumbers No among those who voted (a tie keeps playing).
       match /afk/{docId} {
         function deadline(d) { return d.startedAt + duration.value(d.seconds, 's'); }
         function validVote(d) {
@@ -654,7 +601,6 @@ service cloud.firestore {
             && d.yes == [request.auth.uid] && d.no.size() == 0
             && d.status == 'open' && d.result == null && d.resolvedAt == null;
         }
-        // Nothing else running: the last vote has a result shown for 10 seconds, or was abandoned.
         function canReplace(r) {
           return (r.status == 'done' && request.time > r.resolvedAt + duration.value(10, 's'))
             || (r.status == 'open' && request.time > deadline(r) + duration.value(30, 's'));
@@ -691,7 +637,6 @@ service cloud.firestore {
         allow delete: if signedIn() && night().hostUid == request.auth.uid;
       }
 
-      // joins/{uid}: which invite link someone used, written in the same batch as their join.
       match /joins/{uid} {
         allow read: if isNightMember();
         allow create, update: if isUser(uid)
@@ -703,7 +648,6 @@ service cloud.firestore {
         allow delete: if signedIn() && night().hostUid == request.auth.uid;
       }
 
-      // viewers/{uid}: who has the screening room open, refreshed every 30 seconds.
       match /viewers/{uid} {
         allow read: if isNightMember();
         allow create, update: if isUser(uid) && isNightMember()
@@ -714,8 +658,6 @@ service cloud.firestore {
         allow delete: if isUser(uid) || (signedIn() && night().hostUid == request.auth.uid);
       }
 
-      // Chat: text, stickers (Noto animated emoji or KLIPY), GIFs (KLIPY) and voice notes. Media can only point at
-      // those hosts; a voice note's audio is written to voice/{vid} in the same batch as its message.
       function mediaBase() { return ['uid', 'name', 'photo', 'kind', 'body', 'createdAt']; }
       function klipyUrl(u) { return boundedString(u, 1, 500) && u.matches('https://static[.]klipy[.]com/[A-Za-z0-9._/-]+[.](gif|webp|jpg|jpeg|png|mp4|webm)'); }
       function notoUrl(u) { return boundedString(u, 1, 200) && u.matches('https://fonts[.]gstatic[.]com/s/e/notoemoji/latest/[0-9a-f_]+/512[.](webp|gif)'); }
@@ -767,7 +709,6 @@ service cloud.firestore {
             || gifMessage(request.resource.data) || voiceMessage(request.resource.data));
         allow delete: if signedIn() && (resource.data.uid == request.auth.uid || night().hostUid == request.auth.uid);
       }
-      // A voice note's audio, as bytes (a document holds at most 1 MiB). Read by members when they press play.
       match /voice/{vid} {
         allow read: if isNightMember();
         allow create: if isNightMember()

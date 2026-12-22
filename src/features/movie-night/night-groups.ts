@@ -1,7 +1,6 @@
 import { phaseOf } from './logic'
 import { type Night } from './night-repository'
 
-/** The dashboard's sections: dated nights coming up (soonest first), undated ones (latest edit first), past. */
 export function groupNights(nights: Night[], now = new Date()) {
 	const time = (n: Night) => n.scheduledAt?.toMillis() ?? 0
 	const phase = (n: Night) => phaseOf(n.scheduledAt?.toDate() ?? null, now)
