@@ -10,7 +10,7 @@ describe('notifications', () => {
 		})
 	})
 	it('treats missing preferences as on and only false as off', () => {
-		expect(normalisePreferences(undefined)).toEqual({ likes: true, replies: true, collections: true, follows: true, mentions: true })
+		expect(normalisePreferences(undefined)).toEqual({ likes: true, replies: true, collections: true, follows: true, mentions: true, nights: true })
 		expect(normalisePreferences({ likes: false, replies: 'no' })).toMatchObject({ likes: false, replies: true, mentions: true })
 	})
 })

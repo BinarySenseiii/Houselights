@@ -21,7 +21,7 @@ import { useDisclosure } from '@mantine/hooks'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { BsCompass, BsSliders } from 'react-icons/bs'
+import { BsChatSquareText, BsCompass, BsSliders } from 'react-icons/bs'
 
 const presetHref = (p: Preset) => ({ pathname: '/discover', query: filtersToQuery(p.filters) })
 
@@ -164,15 +164,20 @@ export default function DiscoverPage() {
 			title={title}
 			description={description}
 			actions={
-				<Button
-					variant="default"
-					leftIcon={<BsSliders size={14} />}
-					onClick={open}
-					className="lg:hidden"
-					aria-label={active ? `Filters, ${active} active` : 'Filters'}
-				>
-					Filters{active ? ` (${active})` : ''}
-				</Button>
+				<Group spacing="xs">
+					<Button component={Link} href="/assistant" variant="default" leftIcon={<BsChatSquareText size={14} />}>
+						Describe what you want
+					</Button>
+					<Button
+						variant="default"
+						leftIcon={<BsSliders size={14} />}
+						onClick={open}
+						className="lg:hidden"
+						aria-label={active ? `Filters, ${active} active` : 'Filters'}
+					>
+						Filters{active ? ` (${active})` : ''}
+					</Button>
+				</Group>
 			}
 		>
 			<Meta title={title} />

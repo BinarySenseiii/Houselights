@@ -57,7 +57,8 @@ service cloud.firestore {
           return type in ['review_like', 'review_helpful'] ? 'likes'
             : (type in ['review_reply', 'reply_reply', 'discussion_comment'] ? 'replies'
             : (type == 'follow' ? 'follows'
-            : (type == 'mention' ? 'mentions' : 'collections')));
+            : (type == 'mention' ? 'mentions'
+            : (type in ['night_invite', 'night_picked'] ? 'nights' : 'collections'))));
         }
         allow read, delete: if isUser(uid);
         allow update: if isUser(uid)
@@ -67,7 +68,8 @@ service cloud.firestore {
           && request.auth.uid != uid
           && request.resource.data.keys().hasOnly(['type', 'actorUid', 'actorName', 'actorPhoto', 'subject', 'href', 'read', 'createdAt'])
           && request.resource.data.type in ['review_like', 'review_helpful', 'review_reply', 'reply_reply',
-                                            'collection_invite', 'collection_item', 'follow', 'mention', 'discussion_comment']
+                                            'collection_invite', 'collection_item', 'follow', 'mention', 'discussion_comment',
+                                            'night_invite', 'night_picked']
           && !hasBlocked(uid, request.auth.uid)
           && request.resource.data.actorUid == request.auth.uid
           && request.resource.data.read == false
@@ -452,6 +454,143 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt'])
         && request.resource.data.status in ['dismissed', 'actioned'];
       allow delete: if isModerator();
+    }
+
+    // nights/{id}: private movie nights. Members (and people with a pending invite) read it; the host runs it.
+    match /nights/{nid} {
+      function nightPath() { return /databases/$(database)/documents/nights/$(nid); }
+      function night() { return get(nightPath()).data; }
+      function isNightMember() { return signedIn() && request.auth.uid in night().members; }
+      function nChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function validPicked(p) {
+        return p == null || (p is map && p.keys().hasOnly(['tmdbId', 'title', 'year', 'poster'])
+          && p.tmdbId is string && p.tmdbId.matches('^[0-9]{1,9}$') && boundedString(p.title, 1, 300)
+          && (p.year == null || p.year is int) && boundedString(p.poster, 0, 2000));
+      }
+      function validNight(d) {
+        return d.keys().hasOnly(['hostUid', 'hostName', 'title', 'description', 'scheduledAt', 'members', 'invited', 'picked', 'createdAt', 'updatedAt'])
+          && boundedString(d.title, 1, 80)
+          && boundedString(d.description, 0, 500)
+          && boundedString(d.hostName, 1, 50)
+          && (d.scheduledAt == null || d.scheduledAt is timestamp)
+          && d.members is list && d.invited is list
+          && d.members.size() + d.invited.size() <= 20
+          && d.hostUid in d.members
+          && validPicked(d.picked);
+      }
+
+      allow read: if signedIn() && (request.auth.uid in resource.data.members || request.auth.uid in resource.data.invited);
+      allow create: if signedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.invited.size() == 0
+        && request.resource.data.picked == null
+        && request.resource.data.createdAt == request.time
+        && validNight(request.resource.data);
+      allow update: if signedIn() && validNight(request.resource.data)
+        && request.resource.data.hostUid == resource.data.hostUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          // The host changes anything else, but only adds members who accepted (see below) or removes them.
+          (request.auth.uid == resource.data.hostUid
+            && resource.data.members.hasAll(request.resource.data.members))
+          // An invitee joins: moves only themselves from invited to members.
+          || (request.auth.uid in resource.data.invited
+            && nChanged().hasOnly(['members', 'invited', 'updatedAt'])
+            && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet())
+            && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet()))
+          // An invitee declines.
+          || (request.auth.uid in resource.data.invited
+            && nChanged().hasOnly(['invited', 'updatedAt'])
+            && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet()))
+          // A member leaves.
+          || (request.auth.uid in resource.data.members && request.auth.uid != resource.data.hostUid
+            && nChanged().hasOnly(['members', 'updatedAt'])
+            && request.resource.data.members.toSet() == resource.data.members.toSet().difference([request.auth.uid].toSet()))
+        );
+      allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
+
+      match /picks/{tmdbId} {
+        allow read: if isNightMember();
+        allow create: if isNightMember()
+          && tmdbId.matches('^[0-9]{1,9}$')
+          && request.resource.data.keys().hasOnly(['tmdbId', 'title', 'year', 'poster', 'addedBy', 'addedByName', 'addedAt'])
+          && request.resource.data.tmdbId == tmdbId
+          && request.resource.data.addedBy == request.auth.uid
+          && boundedString(request.resource.data.title, 1, 300)
+          && (request.resource.data.year == null || request.resource.data.year is int)
+          && boundedString(request.resource.data.poster, 0, 2000)
+          && boundedString(request.resource.data.addedByName, 1, 50);
+        allow delete: if signedIn() && (resource.data.addedBy == request.auth.uid || night().hostUid == request.auth.uid);
+      }
+
+      match /votes/{uid} {
+        allow read: if isNightMember();
+        allow create, update: if isUser(uid) && isNightMember()
+          && request.resource.data.keys().hasOnly(['tmdbId', 'updatedAt'])
+          && request.resource.data.tmdbId is string && request.resource.data.tmdbId.matches('^[0-9]{1,9}$');
+        // Your own vote, or the host clearing up when the night is deleted.
+        allow delete: if isUser(uid) || (signedIn() && night().hostUid == request.auth.uid);
+      }
+
+      // live/state: the screening room's shared playback. The host sets it up; members may play, pause and seek
+      // only when the host has turned on "Let everyone play and pause".
+      match /live/{docId} {
+        function validSource(src) {
+          return src == null || (src is map
+            && src.keys().hasOnly(['kind', 'id', 'title', 'url', 'poster', 'duration'])
+            && src.kind in ['url', 'youtube', 'external']
+            && boundedString(src.title, 1, 300)
+            && boundedString(src.poster, 0, 2000)
+            && (src.duration == null || src.duration is number)
+            && ((src.kind == 'url' && src.id.matches('^[a-z0-9]{1,16}$') && boundedString(src.url, 12, 2000) && src.url.matches('^https://.+$'))
+              || (src.kind == 'youtube' && src.id.matches('^[A-Za-z0-9_-]{11}$') && src.url == null)
+              || (src.kind == 'external' && src.id.matches('^[0-9]{1,9}$') && src.url == null)));
+        }
+        function validLive(d) {
+          return d.keys().hasOnly(['source', 'playing', 'position', 'updatedAt', 'updatedBy', 'startsAt', 'everyoneControls'])
+            && validSource(d.source)
+            && d.playing is bool
+            && d.position is number && d.position >= 0 && d.position <= 86400
+            && d.updatedAt is timestamp
+            && d.updatedBy is string
+            && (d.startsAt == null || d.startsAt is timestamp)
+            && d.everyoneControls is bool;
+        }
+        allow read: if isNightMember();
+        allow create: if docId == 'state' && signedIn() && night().hostUid == request.auth.uid
+          && validLive(request.resource.data) && request.resource.data.updatedBy == request.auth.uid;
+        allow update: if docId == 'state' && isNightMember() && validLive(request.resource.data) && (
+          night().hostUid == request.auth.uid
+          || (resource.data.everyoneControls == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playing', 'position', 'updatedAt', 'updatedBy'])
+            && request.resource.data.updatedBy == request.auth.uid)
+        );
+        allow delete: if signedIn() && night().hostUid == request.auth.uid;
+      }
+
+      // viewers/{uid}: who has the screening room open, refreshed every 30 seconds.
+      match /viewers/{uid} {
+        allow read: if isNightMember();
+        allow create, update: if isUser(uid) && isNightMember()
+          && request.resource.data.keys().hasOnly(['name', 'photo', 'at'])
+          && boundedString(request.resource.data.name, 1, 50)
+          && boundedString(request.resource.data.photo, 0, 2000)
+          && request.resource.data.at == request.time;
+        allow delete: if isUser(uid) || (signedIn() && night().hostUid == request.auth.uid);
+      }
+
+      match /messages/{mid} {
+        allow read: if isNightMember();
+        allow create: if isNightMember()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'body', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && boundedString(request.resource.data.body, 1, 1000)
+          && boundedString(request.resource.data.name, 1, 50)
+          && boundedString(request.resource.data.photo, 0, 2000)
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || night().hostUid == request.auth.uid);
+      }
     }
   }
 }

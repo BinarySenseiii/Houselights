@@ -10,13 +10,15 @@ export const NOTIFICATION_TYPES = [
 	'follow',
 	'mention',
 	'discussion_comment',
+	'night_invite',
+	'night_picked',
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
 /** The three switches in Settings. Each notification type belongs to one of them. */
-export type NotifyPreference = 'likes' | 'replies' | 'collections' | 'follows' | 'mentions'
+export type NotifyPreference = 'likes' | 'replies' | 'collections' | 'follows' | 'mentions' | 'nights'
 export type NotifyPreferences = Record<NotifyPreference, boolean>
-export const DEFAULT_NOTIFY: NotifyPreferences = { likes: true, replies: true, collections: true, follows: true, mentions: true }
+export const DEFAULT_NOTIFY: NotifyPreferences = { likes: true, replies: true, collections: true, follows: true, mentions: true, nights: true }
 
 export const PREFERENCE_FOR: Record<NotificationType, NotifyPreference> = {
 	review_like: 'likes',
@@ -28,6 +30,8 @@ export const PREFERENCE_FOR: Record<NotificationType, NotifyPreference> = {
 	follow: 'follows',
 	mention: 'mentions',
 	discussion_comment: 'replies',
+	night_invite: 'nights',
+	night_picked: 'nights',
 }
 
 export const PREFERENCE_LABELS: Record<NotifyPreference, { label: string; description: string }> = {
@@ -39,6 +43,7 @@ export const PREFERENCE_LABELS: Record<NotifyPreference, { label: string; descri
 	},
 	follows: { label: 'New followers', description: 'When someone starts following you.' },
 	mentions: { label: 'Mentions', description: 'When someone @mentions you in a discussion or reply.' },
+	nights: { label: 'Movie nights', description: 'When you’re invited to a movie night, or its movie is picked.' },
 }
 
 /** users/{uid}/notifications/{id}. Written by the person who caused it; read and cleared by the recipient. */
@@ -78,6 +83,10 @@ export const notificationText = (type: NotificationType, subject: string) => {
 			return `mentioned you in ${subject}`
 		case 'discussion_comment':
 			return `commented on “${subject}”`
+		case 'night_invite':
+			return `invited you to “${subject}”`
+		case 'night_picked':
+			return `picked the movie for “${subject}”`
 	}
 }
 
@@ -89,5 +98,6 @@ export const normalisePreferences = (value: unknown): NotifyPreferences => {
 		collections: raw.collections !== false,
 		follows: raw.follows !== false,
 		mentions: raw.mentions !== false,
+		nights: raw.nights !== false,
 	}
 }

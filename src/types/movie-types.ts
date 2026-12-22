@@ -275,6 +275,7 @@ export interface ITmdbListItem {
 	vote_count?: number
 	original_language: string
 	genre_ids: number[]
+	overview?: string
 }
 
 export interface ITmdbList {

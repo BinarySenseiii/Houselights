@@ -1,6 +1,7 @@
 import CollectionCard from '@/components/collections/CollectionCard'
 import ActivityItem from '@/components/social/ActivityItem'
 import FollowLists from '@/components/social/FollowLists'
+import ProfileAchievements from '@/components/achievements/ProfileAchievements'
 import ProfileActions from '@/components/social/ProfileActions'
 import { useActivityOf } from '@/features/social/hooks'
 import { useSocial } from '@/features/social/SocialProvider'
@@ -154,6 +155,7 @@ export default function ProfilePage() {
 								{ label: 'On the watchlist', value: stats.watchlist },
 							]}
 						/>
+						<ProfileAchievements uid={profile.uid} entries={entries} isOwner={isOwner} />
 						<Shelf
 							title="Favourites"
 							loading={libraryLoading}

@@ -6,7 +6,7 @@ import { Skeleton, Stack, Switch } from '@mantine/core'
 import React, { useState } from 'react'
 import toast from 'react-hot-toast'
 
-const ORDER: NotifyPreference[] = ['likes', 'replies', 'mentions', 'follows', 'collections']
+const ORDER: NotifyPreference[] = ['likes', 'replies', 'mentions', 'follows', 'collections', 'nights']
 
 /** Each switch saves as soon as it changes. */
 const NotificationSettings = () => {

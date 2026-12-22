@@ -5,7 +5,7 @@ import Link from 'next/link'
 import React from 'react'
 import { BsShieldCheck } from 'react-icons/bs'
 import { useIsModerator } from '@/features/moderation/useModerator'
-import { BsBarChart, BsBoxArrowRight, BsCollection, BsCollectionPlay, BsGear, BsGrid1X2, BsPersonCircle } from 'react-icons/bs'
+import { BsAward, BsBarChart, BsCalendar2Event, BsBoxArrowRight, BsCollection, BsCollectionPlay, BsGear, BsGrid1X2, BsPersonCircle } from 'react-icons/bs'
 
 const UserMenu = ({ fullWidth = false }: { fullWidth?: boolean }) => {
 	const { user, profile, loading, signIn, signOut } = useAuth()
@@ -61,6 +61,12 @@ const UserMenu = ({ fullWidth = false }: { fullWidth?: boolean }) => {
 				</Menu.Item>
 				<Menu.Item component={Link} href="/stats" icon={<BsBarChart size={14} />}>
 					Stats
+				</Menu.Item>
+				<Menu.Item component={Link} href="/nights" icon={<BsCalendar2Event size={14} />}>
+					Movie nights
+				</Menu.Item>
+				<Menu.Item component={Link} href="/achievements" icon={<BsAward size={14} />}>
+					Achievements
 				</Menu.Item>
 				<Menu.Item
 					component={Link}

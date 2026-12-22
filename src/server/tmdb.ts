@@ -17,7 +17,6 @@ export const getTmdbKey = (): string => {
 /** First path segments the proxy forwards. Anything else is refused, so the route is not an open proxy. */
 export const ALLOWED_TMDB_ROOTS = new Set([
 	'movie',
-	'tv',
 	'find',
 	'trending',
 	'discover',
