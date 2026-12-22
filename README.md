@@ -16,6 +16,7 @@ Houselights is for planning movie nights with friends. You make a night, invite 
 
   Playback stays in sync, and the host can let everyone play and pause. Anyone can ask the room to pause with an "I'm going AFK" vote.
 
+- **Film assistant.** In the screening room, anyone can ask about the film: who a character is, what's happened so far, why something matters. It answers privately, keeps to what happens before the current playback time and says when it isn't sure. It runs on free, open models through Groq's free tier (see [Film assistant](#film-assistant)).
 - **Chat.** Every night has a live chat with text, stickers, GIFs (from KLIPY) and voice notes.
 - **Alerts.** Notification sounds and desktop notifications cover invitations, messages and AFK votes. An in-app bell holds movie-night updates.
 - **Accounts.** Sign in with Google or with email and password. There's email verification, password reset and a username for invitations.
@@ -56,12 +57,17 @@ Open http://localhost:3000.
 
 ### Environment variables
 
-| Variable                            | Where it's used    | What it is                                                                                                                      |
-| ----------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SITE_URL`              | browser and server | The site's public address, used for links, the sitemap and share images                                                         |
-| `NEXT_PUBLIC_FIREBASE_*` (6 values) | browser            | Your Firebase web app config. These are public by design; Firestore security rules protect the data                             |
-| `TMDB_API_KEY`                      | server only        | A TMDB v3 API key. Requests go through Next.js route handlers and cached server functions, so the key never reaches the browser |
-| `KLIPY_API_KEY`                     | server only        | A KLIPY key for GIF and sticker search. Without it, chat still works but GIF and sticker search is turned off                   |
+| Variable                                | Where it's used    | What it is                                                                                                                      |
+| --------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`                  | browser and server | The site's public address, used for links, the sitemap and share images                                                         |
+| `NEXT_PUBLIC_FIREBASE_*` (6 values)     | browser            | Your Firebase web app config. These are public by design; Firestore security rules protect the data                             |
+| `TMDB_API_KEY`                          | server only        | A TMDB v3 API key. Requests go through Next.js route handlers and cached server functions, so the key never reaches the browser |
+| `KLIPY_API_KEY`                         | server only        | A KLIPY key for GIF and sticker search. Without it, chat still works but GIF and sticker search is turned off                   |
+| `GROQ_API_KEY`                          | server only        | A free Groq key for the film assistant. Without any AI key, the assistant is switched off                                       |
+| `GROQ_MODELS`                           | server only        | Optional. Groq models to try, in order, comma-separated. Defaults to `openai/gpt-oss-120b,openai/gpt-oss-20b`                   |
+| `OPENROUTER_API_KEY`                    | server only        | Optional. A free OpenRouter key, used as a backup when Groq is at its limit                                                     |
+| `OPENROUTER_MODEL`                      | server only        | Optional. Defaults to `openrouter/free`, which picks any available free model                                                   |
+| `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | server only        | Optional. Any other OpenAI-compatible endpoint, such as Ollama, tried last                                                      |
 
 Never commit `.env.local`. Only `.env.example` is tracked.
 
@@ -71,19 +77,83 @@ Never commit `.env.local`. Only `.env.example` is tracked.
 2. Add your domains (and `localhost`) under Authentication → Settings → Authorized domains.
 3. Publish `firestore.rules`, with `firebase deploy --only firestore:rules` or by pasting it into the console.
 
-`firestore.rules` and `firestore.indexes.json` are shared with the ReelRiot app, which uses the same Firebase project. They still include ReelRiot's collections. Trim them only once ReelRiot is retired, or you'll lock it out of its data.
+`firestore.rules` covers only the collections Houselights uses: `users` (with `notifications`), `profiles`, `usernames`, `nightInvites` and `nights` with its sub-collections. Anything else is denied.
+
+## Film assistant
+
+The screening room has an **Ask about the film** button. It opens a private chat with an AI model that answers questions about the film you're watching.
+
+### What it knows, and what it doesn't
+
+The assistant gets:
+
+- the film's details from TMDB: title, year, runtime, genres, director, tagline, synopsis and main cast with character names
+- the playback time when you asked
+- your last few questions and its answers
+
+It **can't see or hear the video**, so it doesn't know who's on screen or what was just said. The panel says this, and the model is told to say so too, instead of guessing. Beyond the TMDB details, it relies on what the model learned in training, which can be wrong or missing for less well-known films.
+
+Which film it uses:
+
+- For a streaming-service screening (the countdown), it's the film the host picked.
+- For a video link or a YouTube video, it assumes you're watching the night's picked film. You can switch that off in the panel.
+- Without a film, it only knows the time and says so.
+
+To avoid spoilers, it's told to talk only about what happens before your current time. When it isn't sure whether something has happened yet, it should stay vague. Its sense of scene timing is approximate, so treat answers as a helpful guess, not a source of truth.
+
+Questions aren't stored. They go from your browser to the Houselights server and on to the model provider.
+
+### Models and limits
+
+It uses free, open-weight models through free API tiers. Nothing is paid for, and no key is in the code.
+
+1. **Groq** (the main one): `openai/gpt-oss-120b`, then `openai/gpt-oss-20b`. Groq's free plan limits each model separately, so having two doubles what the site can ask each day. Check your account's current limits on Groq's Limits page.
+2. **OpenRouter** (an optional backup): its free router picks any free model that's available.
+3. **Any other OpenAI-compatible endpoint** (optional), such as Ollama on a machine that can run it.
+
+When a model answers "too many requests", it's skipped for as long as the provider asks, and the next one is tried. If they're all busy, the panel says how long to wait.
+
+Houselights adds its own limits so the free quota can't be spammed:
+
+| Limit              | Value                                         |
+| ------------------ | --------------------------------------------- |
+| Per person         | 4 questions a minute, 40 a day                |
+| Whole site         | 20 questions a minute, 240 a day              |
+| Questions, answers | 500 characters in, about 2,000 characters out |
+
+When several people ask the same question within the same two minutes, such as tapping **Recap what's happened so far**, the first answer is reused instead of asking the model again. It's answered as of the start of that two-minute window, so it never covers anything past anyone's current time.
+
+These limits are kept in memory on each server instance, so they reset when Vercel starts a new one. They're a guard against runaway use, not an exact count. The provider's own limits still apply on top.
+
+### Setup
+
+**Groq** (free, no card):
+
+1. Sign up at [console.groq.com](https://console.groq.com) and create a key under **API Keys**.
+2. Add it in Vercel under Settings → Environment Variables, and in `.env.local` for local development:
+
+   ```bash
+   GROQ_API_KEY=your-groq-key
+   ```
+
+3. Redeploy, or restart `pnpm dev`.
+
+**OpenRouter as a backup** (optional, free, no card): sign up at [openrouter.ai](https://openrouter.ai), create a key and add `OPENROUTER_API_KEY`. Its free models allow about 50 requests a day across your account.
+
+Keys stay on the server and never reach the browser. Without any key, the panel says the assistant isn't set up.
 
 ## Scripts
 
-| Command                             | What it does                                     |
-| ----------------------------------- | ------------------------------------------------ |
-| `pnpm dev`                          | Development server                               |
-| `pnpm build` / `pnpm start`         | Production build and server                      |
-| `pnpm lint` / `pnpm lint:fix`       | ESLint, with no warnings allowed                 |
-| `pnpm format` / `pnpm format:check` | Prettier                                         |
-| `pnpm typecheck`                    | `tsc --noEmit`                                   |
-| `pnpm test` / `pnpm test:watch`     | Vitest                                           |
-| `pnpm check`                        | Typecheck, lint, format check and tests together |
+| Command                             | What it does                                          |
+| ----------------------------------- | ----------------------------------------------------- |
+| `pnpm dev`                          | Development server                                    |
+| `pnpm build` / `pnpm start`         | Production build and server                           |
+| `pnpm lint` / `pnpm lint:fix`       | ESLint, with no warnings allowed                      |
+| `pnpm format` / `pnpm format:check` | Prettier                                              |
+| `pnpm typecheck`                    | `tsc --noEmit`                                        |
+| `pnpm test` / `pnpm test:watch`     | Vitest                                                |
+| `pnpm check`                        | Typecheck, lint, format check and tests together      |
+| `pnpm test:rules`                   | Firestore rules tests on the emulator (needs Java 25) |
 
 Git hooks run lint-staged on commit and the typecheck plus tests on push.
 
@@ -95,7 +165,7 @@ src/
     (site)/             public pages: landing, discover, film pages, invite links
     (auth)/             sign in, sign up, forgot password
     (app)/              signed-in pages: nights, a night, its screening room, settings
-    api/                route handlers: film search, film details, KLIPY
+    api/                route handlers: film search, film details, KLIPY, film assistant
   components/
     ui/                 shadcn/ui primitives
     brand/              logo and the red marker scribbles
@@ -105,8 +175,8 @@ src/
     movie-night/        dashboard, night page, shortlist, guests, invites, chat, screening room
     settings/           settings sections
   features/             domain logic, Firestore access and hooks, by feature
-    auth/ profile/ movies/ movie-night/ notifications/ alerts/
-  server/               server-only modules: TMDB, KLIPY, token checks, invite previews
+    auth/ profile/ movies/ movie-night/ notifications/ alerts/ assistant/
+  server/               server-only modules: TMDB, KLIPY, the AI model, token checks, rate limits, invite previews
   lib/                  env parsing, Firebase client, utilities
 ```
 
