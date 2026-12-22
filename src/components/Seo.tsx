@@ -6,15 +6,17 @@ type IMetaProps = {
 	title?: string
 	description?: string
 	canonical?: string
+	/** The title and description link previews show (WhatsApp, social media). Defaults to the site's. */
+	share?: { title: string; description: string }
 }
 
-const Meta = ({ ...props }: IMetaProps) => {
+const Meta = ({ share, ...props }: IMetaProps) => {
 	return (
 		<>
 			<Head>
 				<meta name="theme-color" content="#333" />
 			</Head>
-			<DefaultSeo {...seoConfig} {...props} />
+			<DefaultSeo {...seoConfig} {...props} openGraph={share ? { ...seoConfig.openGraph, ...share, type: 'website' } : seoConfig.openGraph} />
 		</>
 	)
 }

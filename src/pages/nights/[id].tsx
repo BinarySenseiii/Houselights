@@ -1,6 +1,7 @@
 import { getTmdbData } from '@/api/client'
 import MovieSearch from '@/components/nights/MovieSearch'
 import NightChat from '@/components/nights/NightChat'
+import InviteLink from '@/components/nights/InviteLink'
 import NightFormModal from '@/components/nights/NightFormModal'
 import Meta from '@/components/Seo'
 import WhereToWatch, { WatchProviderRegion } from '@/components/nights/WhereToWatch'
@@ -131,6 +132,7 @@ const People = ({ night, isHost }: { night: Night; isHost: boolean }) => {
 					</Group>
 				</form>
 			)}
+			<InviteLink night={night} isHost={isHost} />
 		</Paper>
 	)
 }
@@ -350,7 +352,7 @@ export default function NightPage() {
 		setDeleting(true)
 		setDeparting(true)
 		try {
-			await deleteNight(night.id)
+			await deleteNight(night.id, night.inviteCode)
 			toast.success('Movie night deleted')
 			router.push('/nights')
 		} catch (err) {

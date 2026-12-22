@@ -17,6 +17,7 @@ const toNight = (id: string, d: DocumentData): Night => ({
 	members: d.members ?? [],
 	invited: d.invited ?? [],
 	picked: d.picked ?? null,
+	inviteCode: typeof d.inviteCode === 'string' ? d.inviteCode : null,
 	createdAt: d.createdAt ?? null,
 	updatedAt: d.updatedAt ?? null,
 })

@@ -49,7 +49,7 @@ const NightFormModal = ({ opened, onClose, night }: { opened: boolean; onClose: 
 		try {
 			const input = { title, description, scheduledAt }
 			if (night) {
-				await updateNight(night.id, input)
+				await updateNight(night.id, input, night.inviteCode)
 				toast.success('Movie night updated')
 				onClose()
 			} else {

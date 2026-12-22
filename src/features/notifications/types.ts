@@ -12,6 +12,7 @@ export const NOTIFICATION_TYPES = [
 	'discussion_comment',
 	'night_invite',
 	'night_picked',
+	'night_joined',
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
@@ -32,6 +33,7 @@ export const PREFERENCE_FOR: Record<NotificationType, NotifyPreference> = {
 	discussion_comment: 'replies',
 	night_invite: 'nights',
 	night_picked: 'nights',
+	night_joined: 'nights',
 }
 
 export const PREFERENCE_LABELS: Record<NotifyPreference, { label: string; description: string }> = {
@@ -87,6 +89,8 @@ export const notificationText = (type: NotificationType, subject: string) => {
 			return `invited you to “${subject}”`
 		case 'night_picked':
 			return `picked the movie for “${subject}”`
+		case 'night_joined':
+			return `joined “${subject}” with your invite link`
 	}
 }
 

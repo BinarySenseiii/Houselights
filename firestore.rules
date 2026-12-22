@@ -58,7 +58,7 @@ service cloud.firestore {
             : (type in ['review_reply', 'reply_reply', 'discussion_comment'] ? 'replies'
             : (type == 'follow' ? 'follows'
             : (type == 'mention' ? 'mentions'
-            : (type in ['night_invite', 'night_picked'] ? 'nights' : 'collections'))));
+            : (type in ['night_invite', 'night_picked', 'night_joined'] ? 'nights' : 'collections'))));
         }
         allow read, delete: if isUser(uid);
         allow update: if isUser(uid)
@@ -69,7 +69,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['type', 'actorUid', 'actorName', 'actorPhoto', 'subject', 'href', 'read', 'createdAt'])
           && request.resource.data.type in ['review_like', 'review_helpful', 'review_reply', 'reply_reply',
                                             'collection_invite', 'collection_item', 'follow', 'mention', 'discussion_comment',
-                                            'night_invite', 'night_picked']
+                                            'night_invite', 'night_picked', 'night_joined']
           && !hasBlocked(uid, request.auth.uid)
           && request.resource.data.actorUid == request.auth.uid
           && request.resource.data.read == false
@@ -456,6 +456,40 @@ service cloud.firestore {
       allow delete: if isModerator();
     }
 
+    // nightInvites/{code}: a movie night's shareable link. Anyone holding the code can read its preview (so the
+    // join page works before signing in); nobody can list them. The host makes, updates and turns off links.
+    match /nightInvites/{code} {
+      function nightOf(id) { return /databases/$(database)/documents/nights/$(id); }
+      function validInvite(d) {
+        return d.keys().hasOnly(['nightId', 'title', 'hostName', 'hostUid', 'scheduledAt', 'createdAt', 'expiresAt', 'revoked'])
+          && d.nightId is string
+          && boundedString(d.title, 1, 80)
+          && boundedString(d.hostName, 1, 50)
+          && (d.scheduledAt == null || d.scheduledAt is timestamp)
+          && d.expiresAt is timestamp
+          && d.revoked is bool;
+      }
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn()
+        && code.matches('^[A-Za-z0-9]{24,40}$')
+        && validInvite(request.resource.data)
+        && request.resource.data.hostUid == request.auth.uid
+        && get(nightOf(request.resource.data.nightId)).data.hostUid == request.auth.uid
+        && getAfter(nightOf(request.resource.data.nightId)).data.get('inviteCode', null) == code
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt > request.time + duration.value(13, 'd')
+        && request.resource.data.expiresAt < request.time + duration.value(15, 'd')
+        && request.resource.data.revoked == false;
+      // Keep the preview in step with the night, or turn the link off for good.
+      allow update: if signedIn()
+        && resource.data.hostUid == request.auth.uid
+        && validInvite(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'scheduledAt', 'revoked'])
+        && (resource.data.revoked == false || request.resource.data.revoked == true);
+      allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
+    }
+
     // nights/{id}: private movie nights. Members (and people with a pending invite) read it; the host runs it.
     match /nights/{nid} {
       function nightPath() { return /databases/$(database)/documents/nights/$(nid); }
@@ -463,13 +497,28 @@ service cloud.firestore {
       function isNightMember() { return signedIn() && request.auth.uid in night().members; }
       function nChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
       function afkPath() { return /databases/$(database)/documents/nights/$(nid)/afk/current; }
+      function joinPath() { return /databases/$(database)/documents/nights/$(nid)/joins/$(request.auth.uid); }
+      // Joining with a link: the code written to joins/{uid} in the same batch must be the night's current link,
+      // not turned off, not expired, and the night mustn't have ended (four hours after it starts).
+      function joinedWithValidInvite() {
+        let code = getAfter(joinPath()).data.code;
+        let invite = get(/databases/$(database)/documents/nightInvites/$(code)).data;
+        return existsAfter(joinPath())
+          && resource.data.get('inviteCode', null) == code
+          && invite.nightId == nid
+          && invite.revoked == false
+          && request.time < invite.expiresAt
+          && (resource.data.scheduledAt == null || request.time < resource.data.scheduledAt + duration.value(4, 'h'))
+          && !hasBlocked(resource.data.hostUid, request.auth.uid);
+      }
       function validPicked(p) {
         return p == null || (p is map && p.keys().hasOnly(['tmdbId', 'title', 'year', 'poster'])
           && p.tmdbId is string && p.tmdbId.matches('^[0-9]{1,9}$') && boundedString(p.title, 1, 300)
           && (p.year == null || p.year is int) && boundedString(p.poster, 0, 2000));
       }
       function validNight(d) {
-        return d.keys().hasOnly(['hostUid', 'hostName', 'title', 'description', 'scheduledAt', 'members', 'invited', 'picked', 'createdAt', 'updatedAt'])
+        return d.keys().hasOnly(['hostUid', 'hostName', 'title', 'description', 'scheduledAt', 'members', 'invited', 'picked', 'inviteCode', 'createdAt', 'updatedAt'])
+          && (d.get('inviteCode', null) == null || (d.inviteCode is string && d.inviteCode.matches('^[A-Za-z0-9]{24,40}$')))
           && boundedString(d.title, 1, 80)
           && boundedString(d.description, 0, 500)
           && boundedString(d.hostName, 1, 50)
@@ -504,6 +553,12 @@ service cloud.firestore {
           || (request.auth.uid in resource.data.invited
             && nChanged().hasOnly(['invited', 'updatedAt'])
             && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet()))
+          // Someone with the invite link joins: adds only themselves (clearing any pending invite).
+          || (!(request.auth.uid in resource.data.members)
+            && nChanged().hasOnly(['members', 'invited', 'updatedAt'])
+            && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet())
+            && request.resource.data.invited.toSet() == resource.data.invited.toSet().difference([request.auth.uid].toSet())
+            && joinedWithValidInvite())
           // A member leaves.
           || (request.auth.uid in resource.data.members && request.auth.uid != resource.data.hostUid
             && nChanged().hasOnly(['members', 'updatedAt'])
@@ -633,6 +688,18 @@ service cloud.firestore {
           || castVote(resource.data, request.resource.data)
           || settle(resource.data, request.resource.data)
         );
+        allow delete: if signedIn() && night().hostUid == request.auth.uid;
+      }
+
+      // joins/{uid}: which invite link someone used, written in the same batch as their join.
+      match /joins/{uid} {
+        allow read: if isNightMember();
+        allow create, update: if isUser(uid)
+          && request.resource.data.keys().hasOnly(['code', 'joinedAt'])
+          && request.resource.data.code is string && request.resource.data.code.size() <= 40
+          && request.resource.data.joinedAt == request.time
+          && !(uid in get(nightPath()).data.members)
+          && uid in getAfter(nightPath()).data.members;
         allow delete: if signedIn() && night().hostUid == request.auth.uid;
       }
 

@@ -11,6 +11,7 @@ import {
 	collection,
 	deleteDoc,
 	doc,
+	getDoc,
 	getDocs,
 	limit,
 	orderBy,
@@ -21,6 +22,7 @@ import {
 	where,
 	writeBatch,
 } from 'firebase/firestore'
+import { INVITE_DAYS, InviteInfo, generateInviteCode } from './invite'
 import { MESSAGE_MAX, NIGHT_MEMBERS_MAX } from './logic'
 
 export interface PickedMovie {
@@ -41,6 +43,8 @@ export interface Night {
 	members: string[]
 	invited: string[]
 	picked: PickedMovie | null
+	/** The live invite link's code; only that code lets people join. */
+	inviteCode: string | null
 	createdAt: Timestamp | null
 	updatedAt: Timestamp | null
 }
@@ -65,6 +69,8 @@ export const nightDoc = (id: string) => doc(db, 'nights', id)
 export const picksRef = (id: string) => collection(db, 'nights', id, 'picks')
 export const votesRef = (id: string) => collection(db, 'nights', id, 'votes')
 export const messagesRef = (id: string) => collection(db, 'nights', id, 'messages')
+export const inviteDoc = (code: string) => doc(db, 'nightInvites', code)
+const joinDoc = (id: string, uid: string) => doc(db, 'nights', id, 'joins', uid)
 
 export const myNightsQuery = (uid: string) => query(nightsRef, where('members', 'array-contains', uid), limit(100))
 export const myInvitesQuery = (uid: string) => query(nightsRef, where('invited', 'array-contains', uid), limit(50))
@@ -93,13 +99,95 @@ export const createNight = async (
 	return ref.id
 }
 
-export const updateNight = (id: string, input: { title: string; description: string; scheduledAt: Date | null }) =>
-	updateDoc(nightDoc(id), {
-		title: input.title.trim(),
-		description: input.description.trim(),
-		scheduledAt: input.scheduledAt ? Timestamp.fromDate(input.scheduledAt) : null,
-		updatedAt: serverTimestamp(),
+/** Saves the details, and keeps the invite link's preview (name and date) in step. */
+export const updateNight = (id: string, input: { title: string; description: string; scheduledAt: Date | null }, inviteCode?: string | null) => {
+	const scheduledAt = input.scheduledAt ? Timestamp.fromDate(input.scheduledAt) : null
+	const batch = writeBatch(db)
+	batch.update(nightDoc(id), { title: input.title.trim(), description: input.description.trim(), scheduledAt, updatedAt: serverTimestamp() })
+	if (inviteCode) batch.update(inviteDoc(inviteCode), { title: input.title.trim(), scheduledAt })
+	return batch.commit()
+}
+
+// ---- Invite links -------------------------------------------------------------------------------------------
+
+const toInvite = (code: string, d: Record<string, unknown>): InviteInfo => ({
+	code,
+	nightId: String(d.nightId ?? ''),
+	title: String(d.title ?? 'Movie night'),
+	hostName: String(d.hostName ?? 'Someone'),
+	hostUid: String(d.hostUid ?? ''),
+	scheduledAt: d.scheduledAt instanceof Timestamp ? d.scheduledAt.toMillis() : null,
+	expiresAt: d.expiresAt instanceof Timestamp ? d.expiresAt.toMillis() : 0,
+	revoked: !!d.revoked,
+})
+
+/** The link's preview. Anyone with the code can read it, signed in or not; null if there's no such link. */
+export const loadInvite = async (code: string): Promise<InviteInfo | null> => {
+	const snap = await getDoc(inviteDoc(code))
+	return snap.exists() ? toInvite(code, snap.data({ serverTimestamps: 'estimate' })) : null
+}
+
+/** Makes the night's invite link, turning off any older one in the same write. Host only. */
+export const createInviteLink = async (night: Night, user: User, profile: Profile | null): Promise<string> => {
+	try {
+		return await writeInviteLink(night, user, profile, true)
+	} catch (err) {
+		// The old link's record may already be gone; making the new one also replaces it on the night.
+		if (!night.inviteCode) throw err
+		return writeInviteLink(night, user, profile, false)
+	}
+}
+
+const writeInviteLink = async (night: Night, user: User, profile: Profile | null, revokeOld: boolean) => {
+	const code = generateInviteCode()
+	const batch = writeBatch(db)
+	if (revokeOld && night.inviteCode) batch.update(inviteDoc(night.inviteCode), { revoked: true })
+	batch.set(inviteDoc(code), {
+		nightId: night.id,
+		title: night.title,
+		hostName: actorFrom(user, profile).name.slice(0, 50) || night.hostName,
+		hostUid: user.uid,
+		scheduledAt: night.scheduledAt,
+		createdAt: serverTimestamp(),
+		// Firestore can't add to a server timestamp, so this uses the local clock; the rules allow a day either side.
+		expiresAt: Timestamp.fromMillis(Date.now() + INVITE_DAYS * 86_400_000),
+		revoked: false,
 	})
+	batch.update(nightDoc(night.id), { inviteCode: code, updatedAt: serverTimestamp() })
+	await batch.commit()
+	return code
+}
+
+/** Turns the link off: it stops working at once. Host only. */
+export const turnOffInviteLink = async (night: Night) => {
+	if (!night.inviteCode) return
+	const batch = writeBatch(db)
+	batch.update(inviteDoc(night.inviteCode), { revoked: true })
+	batch.update(nightDoc(night.id), { inviteCode: null, updatedAt: serverTimestamp() })
+	await batch.commit()
+}
+
+/** Whether you're already in the night: members can read it, everyone else is refused. */
+export const isMemberOf = async (nightId: string, uid: string) => {
+	try {
+		const snap = await getDoc(nightDoc(nightId))
+		return snap.exists() && ((snap.data().members as string[]) ?? []).includes(uid)
+	} catch {
+		return false
+	}
+}
+
+/**
+ * Joins through an invite link: adds you to the night and records the link you used, in one write the rules
+ * check against the link. Then lets the host know.
+ */
+export const joinWithInvite = async (invite: InviteInfo, user: User, profile: Profile | null) => {
+	const batch = writeBatch(db)
+	batch.set(joinDoc(invite.nightId, user.uid), { code: invite.code, joinedAt: serverTimestamp() })
+	batch.update(nightDoc(invite.nightId), { members: arrayUnion(user.uid), invited: arrayRemove(user.uid), updatedAt: serverTimestamp() })
+	await batch.commit()
+	await sendNotification(invite.hostUid, actorFrom(user, profile), { type: 'night_joined', subject: invite.title, href: nightHref(invite.nightId) }, `night_joined_${invite.nightId}_${user.uid}`)
+}
 
 export type InviteResult = { ok: true; uid: string } | { ok: false; error: string }
 
@@ -171,8 +259,9 @@ export const sendMessage = (id: string, user: User, profile: Profile | null, bod
 
 export const deleteMessage = (id: string, messageId: string) => deleteDoc(doc(messagesRef(id), messageId))
 
-/** Deletes the night with its shortlist, votes, chat and screening. Host only. */
-export const deleteNight = async (id: string) => {
+/** Deletes the night with its shortlist, votes, chat, screening and invite link. Host only. */
+export const deleteNight = async (id: string, inviteCode?: string | null) => {
+	if (inviteCode) await deleteDoc(inviteDoc(inviteCode)).catch(() => undefined)
 	const parts = await Promise.all([
 		getDocs(picksRef(id)),
 		getDocs(votesRef(id)),
@@ -180,6 +269,7 @@ export const deleteNight = async (id: string) => {
 		getDocs(collection(db, 'nights', id, 'viewers')),
 		getDocs(collection(db, 'nights', id, 'live')),
 		getDocs(collection(db, 'nights', id, 'afk')),
+		getDocs(collection(db, 'nights', id, 'joins')),
 	])
 	const refs = parts.flatMap(p => p.docs.map(d => d.ref))
 	for (let i = 0; i < refs.length; i += 450) {
