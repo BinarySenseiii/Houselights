@@ -714,14 +714,70 @@ service cloud.firestore {
         allow delete: if isUser(uid) || (signedIn() && night().hostUid == request.auth.uid);
       }
 
+      // Chat: text, stickers (Noto animated emoji or KLIPY), GIFs (KLIPY) and voice notes. Media can only point at
+      // those hosts; a voice note's audio is written to voice/{vid} in the same batch as its message.
+      function mediaBase() { return ['uid', 'name', 'photo', 'kind', 'body', 'createdAt']; }
+      function klipyUrl(u) { return boundedString(u, 1, 500) && u.matches('https://static[.]klipy[.]com/[A-Za-z0-9._/-]+[.](gif|webp|jpg|jpeg|png|mp4|webm)'); }
+      function notoUrl(u) { return boundedString(u, 1, 200) && u.matches('https://fonts[.]gstatic[.]com/s/e/notoemoji/latest/[0-9a-f_]+/512[.](webp|gif)'); }
+      function mediaSize(v) { return v is int && v > 0 && v <= 4096; }
+      function textMessage(d) {
+        return d.keys().hasOnly(['uid', 'name', 'photo', 'kind', 'body', 'createdAt'])
+          && (!('kind' in d) || d.kind == 'text')
+          && boundedString(d.body, 1, 1000);
+      }
+      function stickerMessage(d) {
+        return d.keys().hasOnly(mediaBase().concat(['sticker'])) && d.kind == 'sticker' && d.body == ''
+          && d.sticker is map
+          && d.sticker.keys().hasOnly(['source', 'url', 'width', 'height', 'alt'])
+          && d.sticker.keys().hasAll(['source', 'url', 'width', 'height', 'alt'])
+          && ((d.sticker.source == 'noto' && notoUrl(d.sticker.url)) || (d.sticker.source == 'klipy' && klipyUrl(d.sticker.url)))
+          && mediaSize(d.sticker.width) && mediaSize(d.sticker.height)
+          && boundedString(d.sticker.alt, 0, 100);
+      }
+      function gifMessage(d) {
+        return d.keys().hasOnly(mediaBase().concat(['gif'])) && d.kind == 'gif' && d.body == ''
+          && d.gif is map
+          && d.gif.keys().hasOnly(['mp4', 'webp', 'still', 'width', 'height', 'alt'])
+          && d.gif.keys().hasAll(['mp4', 'webp', 'still', 'width', 'height', 'alt'])
+          && klipyUrl(d.gif.mp4) && klipyUrl(d.gif.webp) && klipyUrl(d.gif.still)
+          && mediaSize(d.gif.width) && mediaSize(d.gif.height)
+          && boundedString(d.gif.alt, 0, 200);
+      }
+      function voicePath(vid) { return /databases/$(database)/documents/nights/$(nid)/voice/$(vid); }
+      function voiceMessage(d) {
+        return d.keys().hasOnly(mediaBase().concat(['voice'])) && d.kind == 'voice' && d.body == ''
+          && d.voice is map
+          && d.voice.keys().hasOnly(['voiceId', 'duration', 'wave', 'mime'])
+          && d.voice.keys().hasAll(['voiceId', 'duration', 'wave', 'mime'])
+          && boundedString(d.voice.voiceId, 1, 40)
+          && d.voice.duration is number && d.voice.duration >= 0.5 && d.voice.duration <= 121
+          && d.voice.wave is list && d.voice.wave.size() >= 1 && d.voice.wave.size() <= 64
+          && existsAfter(voicePath(d.voice.voiceId))
+          && getAfter(voicePath(d.voice.voiceId)).data.uid == request.auth.uid
+          && getAfter(voicePath(d.voice.voiceId)).data.mime == d.voice.mime;
+      }
       match /messages/{mid} {
         allow read: if isNightMember();
         allow create: if isNightMember()
-          && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'body', 'createdAt'])
           && request.resource.data.uid == request.auth.uid
-          && boundedString(request.resource.data.body, 1, 1000)
           && boundedString(request.resource.data.name, 1, 50)
           && boundedString(request.resource.data.photo, 0, 2000)
+          && request.resource.data.createdAt == request.time
+          && (textMessage(request.resource.data) || stickerMessage(request.resource.data)
+            || gifMessage(request.resource.data) || voiceMessage(request.resource.data));
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || night().hostUid == request.auth.uid);
+      }
+      // A voice note's audio, as bytes (a document holds at most 1 MiB). Read by members when they press play.
+      match /voice/{vid} {
+        allow read: if isNightMember();
+        allow create: if isNightMember()
+          && request.resource.data.keys().hasOnly(['uid', 'mime', 'data', 'createdAt'])
+          && request.resource.data.keys().hasAll(['uid', 'mime', 'data', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.data is bytes
+          && request.resource.data.data.size() > 0 && request.resource.data.data.size() <= 900000
+          && boundedString(request.resource.data.mime, 1, 60)
+          && request.resource.data.mime.matches('audio/(webm|mp4|ogg|aac|mpeg)(;[A-Za-z0-9=.,; -]*)?')
           && request.resource.data.createdAt == request.time;
         allow delete: if signedIn() && (resource.data.uid == request.auth.uid || night().hostUid == request.auth.uid);
       }

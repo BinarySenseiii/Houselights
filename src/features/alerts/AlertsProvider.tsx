@@ -1,4 +1,5 @@
 import { useAuth } from '@/features/auth/AuthProvider'
+import { messagePreview } from '@/features/nights/chatMedia'
 import { messagesRef, nightHref } from '@/features/nights/firestore'
 import { useMyNights } from '@/features/nights/hooks'
 import { notificationsQuery } from '@/features/notifications/firestore'
@@ -194,7 +195,7 @@ export const AlertsProvider = ({ children }: { children: ReactNode }) => {
 						if (change.type !== 'added') continue
 						const m = change.doc.data({ serverTimestamps: 'estimate' })
 						if (m.uid === user.uid || !isFresh(millis(m.createdAt), Date.now())) continue
-						const text = chatAlertText(m.name || 'Someone', night.title, String(m.body ?? ''))
+						const text = chatAlertText(m.name || 'Someone', night.title, messagePreview(m))
 						alert({ id: `m:${night.id}:${change.doc.id}`, kind: 'chat', ...text, href: nightHref(night.id), icon: m.photo })
 					}
 				},

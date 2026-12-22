@@ -4,6 +4,7 @@ import { Profile } from '@/features/profile/types'
 import { db } from '@/services/firebase'
 import { User } from 'firebase/auth'
 import {
+	Bytes,
 	Timestamp,
 	addDoc,
 	arrayRemove,
@@ -22,6 +23,7 @@ import {
 	where,
 	writeBatch,
 } from 'firebase/firestore'
+import { GifMedia, MessageKind, StickerMedia, VOICE_MAX_BYTES, VoiceMedia } from './chatMedia'
 import { INVITE_DAYS, InviteInfo, generateInviteCode } from './invite'
 import { MESSAGE_MAX, NIGHT_MEMBERS_MAX } from './logic'
 
@@ -60,7 +62,12 @@ export interface ChatMessage {
 	uid: string
 	name: string
 	photo: string
+	/** Absent on messages from before stickers, GIFs and voice notes: those are text. */
+	kind?: MessageKind
 	body: string
+	sticker?: StickerMedia
+	gif?: GifMedia
+	voice?: VoiceMedia
 	createdAt: Timestamp | null
 }
 
@@ -69,6 +76,7 @@ export const nightDoc = (id: string) => doc(db, 'nights', id)
 export const picksRef = (id: string) => collection(db, 'nights', id, 'picks')
 export const votesRef = (id: string) => collection(db, 'nights', id, 'votes')
 export const messagesRef = (id: string) => collection(db, 'nights', id, 'messages')
+export const voiceRef = (id: string) => collection(db, 'nights', id, 'voice')
 export const inviteDoc = (code: string) => doc(db, 'nightInvites', code)
 const joinDoc = (id: string, uid: string) => doc(db, 'nights', id, 'joins', uid)
 
@@ -252,12 +260,60 @@ export const sendMessage = (id: string, user: User, profile: Profile | null, bod
 		uid: user.uid,
 		name: actor.name,
 		photo: actor.photo,
+		kind: 'text',
 		body: body.trim().slice(0, MESSAGE_MAX),
 		createdAt: serverTimestamp(),
 	})
 }
 
-export const deleteMessage = (id: string, messageId: string) => deleteDoc(doc(messagesRef(id), messageId))
+const mediaMessage = (user: User, profile: Profile | null) => {
+	const actor = actorFrom(user, profile)
+	return { uid: user.uid, name: actor.name, photo: actor.photo, body: '', createdAt: serverTimestamp() }
+}
+
+export const sendSticker = (id: string, user: User, profile: Profile | null, sticker: StickerMedia) =>
+	addDoc(messagesRef(id), { ...mediaMessage(user, profile), kind: 'sticker', sticker })
+
+export const sendGif = (id: string, user: User, profile: Profile | null, gif: GifMedia) =>
+	addDoc(messagesRef(id), { ...mediaMessage(user, profile), kind: 'gif', gif })
+
+/**
+ * Saves the recording in nights/{id}/voice and the message pointing at it, in one batch: a voice note is either
+ * fully sent or not at all. The audio is stored as Firestore bytes, so no file storage service is needed.
+ */
+export const sendVoiceNote = async (
+	id: string,
+	user: User,
+	profile: Profile | null,
+	note: { blob: Blob; duration: number; wave: number[]; mime: string },
+) => {
+	const bytes = new Uint8Array(await note.blob.arrayBuffer())
+	if (bytes.byteLength > VOICE_MAX_BYTES) throw new Error('voice-too-large')
+	const voiceDocRef = doc(voiceRef(id))
+	const messageRef = doc(messagesRef(id))
+	const voice: VoiceMedia = { voiceId: voiceDocRef.id, duration: Math.round(note.duration * 10) / 10, wave: note.wave, mime: note.mime }
+	const batch = writeBatch(db)
+	batch.set(voiceDocRef, { uid: user.uid, mime: note.mime, data: Bytes.fromUint8Array(bytes), createdAt: serverTimestamp() })
+	batch.set(messageRef, { ...mediaMessage(user, profile), kind: 'voice', voice })
+	await batch.commit()
+}
+
+/** The audio of a voice note, read when someone first presses play. */
+export const loadVoiceNote = async (id: string, voiceId: string) => {
+	const snap = await getDoc(doc(voiceRef(id), voiceId))
+	if (!snap.exists()) throw new Error('voice-missing')
+	const d = snap.data()
+	const data = d.data as Bytes
+	return new Blob([data.toUint8Array()], { type: String(d.mime || 'audio/webm') })
+}
+
+/** Deletes a message, and its recording when it's a voice note. */
+export const deleteMessage = (id: string, message: { id: string; voice?: VoiceMedia }) => {
+	const batch = writeBatch(db)
+	batch.delete(doc(messagesRef(id), message.id))
+	if (message.voice?.voiceId) batch.delete(doc(voiceRef(id), message.voice.voiceId))
+	return batch.commit()
+}
 
 /** Deletes the night with its shortlist, votes, chat, screening and invite link. Host only. */
 export const deleteNight = async (id: string, inviteCode?: string | null) => {
@@ -271,7 +327,9 @@ export const deleteNight = async (id: string, inviteCode?: string | null) => {
 		getDocs(collection(db, 'nights', id, 'afk')),
 		getDocs(collection(db, 'nights', id, 'joins')),
 	])
-	const refs = parts.flatMap(p => p.docs.map(d => d.ref))
+	// Voice recordings are found through their messages, so deleting doesn't download every recording first.
+	const voiceIds = parts[2].docs.map(d => d.data().voice?.voiceId).filter((v): v is string => typeof v === 'string')
+	const refs = [...parts.flatMap(p => p.docs.map(d => d.ref)), ...voiceIds.map(v => doc(voiceRef(id), v))]
 	for (let i = 0; i < refs.length; i += 450) {
 		const batch = writeBatch(db)
 		refs.slice(i, i + 450).forEach(r => batch.delete(r))
