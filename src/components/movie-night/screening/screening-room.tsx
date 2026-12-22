@@ -1,11 +1,12 @@
 'use client'
 
-import { CalendarX2, Play, Square } from 'lucide-react'
+import { CalendarX2, Play, Sparkles, Square } from 'lucide-react'
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Link } from '@/components/layout/page-transition'
 import { NightChat } from '@/components/movie-night/chat/night-chat'
 import { AfkButton, AfkVoteCard } from '@/components/movie-night/screening/afk-vote'
+import { FilmAssistant } from '@/components/movie-night/screening/film-assistant'
 import { VideoFilePlayer, YouTubePlayer, type PlayerHandle } from '@/components/movie-night/screening/players'
 import { SourcePicker } from '@/components/movie-night/screening/source-picker'
 import { TogetherPanel } from '@/components/movie-night/screening/together-panel'
@@ -55,6 +56,7 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 	const canControl = canControlPlayback(role, state.everyoneControls)
 	const [choosing, setChoosing] = useState(false)
 	const [playerError, setPlayerError] = useState<string | null>(null)
+	const [assistantOpen, setAssistantOpen] = useState(false)
 
 	const afkVote = afk.vote
 	const announceAfk = alerts.afk
@@ -274,19 +276,39 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 												? 'Your play, pause and seek go to everyone in the room.'
 												: 'The host is in control; your player follows theirs. You can change your own volume and go full screen.'}
 									</p>
-									<AfkButton
-										vote={afk.vote}
-										hasSource={!!source}
-										playing={state.playing}
-										serverNow={serverNow}
-										onStart={goAfk}
-									/>
+									<div className="flex flex-wrap items-center gap-2">
+										<Button
+											variant={assistantOpen ? 'secondary' : 'outline'}
+											aria-expanded={assistantOpen}
+											aria-controls="film-assistant"
+											onClick={() => setAssistantOpen(open => !open)}
+										>
+											<Sparkles /> {assistantOpen ? 'Close the assistant' : 'Ask about the film'}
+										</Button>
+										<AfkButton
+											vote={afk.vote}
+											hasSource={!!source}
+											playing={state.playing}
+											serverNow={serverNow}
+											onStart={goAfk}
+										/>
+									</div>
 								</div>
 							</>
 						)}
 					</div>
 
 					<div className="space-y-6">
+						{assistantOpen && source && (
+							<div id="film-assistant">
+								<FilmAssistant
+									state={state}
+									serverNow={serverNow}
+									picked={night.picked}
+									onClose={() => setAssistantOpen(false)}
+								/>
+							</div>
+						)}
 						<section className="rounded-xl border bg-card p-4" aria-labelledby="in-the-room">
 							<h2 id="in-the-room" className="font-sans text-sm font-semibold">
 								In the room
