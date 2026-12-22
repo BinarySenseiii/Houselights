@@ -138,20 +138,25 @@ export async function streamAnswer(
 	const emit = (controller: ReadableStreamDefaultController<Uint8Array>, text: string) => {
 		const clean = text.replace(CONTROL_TOKEN, '')
 		if (clean) controller.enqueue(encoder.encode(clean))
+		return clean.length > 0
 	}
 	return new ReadableStream<Uint8Array>({
 		async pull(controller) {
 			try {
-				const { value, done } = await reader.read()
-				if (done) {
-					emit(controller, sse.push(decoder.decode() + '\n'))
-					controller.close()
-					return
-				}
-				emit(controller, sse.push(decoder.decode(value, { stream: true })))
-				if (sse.done) {
-					await reader.cancel().catch(() => {})
-					controller.close()
+				for (;;) {
+					const { value, done } = await reader.read()
+					if (done) {
+						emit(controller, sse.push(decoder.decode() + '\n'))
+						controller.close()
+						return
+					}
+					const sent = emit(controller, sse.push(decoder.decode(value, { stream: true })))
+					if (sse.done) {
+						await reader.cancel().catch(() => {})
+						controller.close()
+						return
+					}
+					if (sent) return
 				}
 			} catch (err) {
 				controller.error(err)

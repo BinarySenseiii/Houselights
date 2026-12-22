@@ -23,6 +23,19 @@ beforeAll(async () => {
 			if (req.url?.startsWith('/limited'))
 				return void res.writeHead(429, { 'retry-after': '30' }).end('{"error":"rate limited"}')
 			res.writeHead(200, { 'content-type': 'text/event-stream' })
+			if (req.url?.startsWith('/thinking')) {
+				const thinking = `data: ${JSON.stringify({ choices: [{ delta: { role: 'assistant', content: '' } }] })}\n\n`
+				const steps = [thinking, thinking, thinking, delta('Done thinking.'), 'data: [DONE]\n\n']
+				let j = 0
+				const slow = setInterval(() => {
+					res.write(steps[j++])
+					if (j === steps.length) {
+						clearInterval(slow)
+						res.end()
+					}
+				}, 40)
+				return
+			}
 			const parts = [
 				`data: ${JSON.stringify({ choices: [{ delta: { reasoning: 'thinking…' } }] })}\n\n`,
 				delta('I can’t see the screen, '),
@@ -100,6 +113,11 @@ describe('streamAnswer', () => {
 		const request = seen.at(-1)!
 		expect(request.auth).toBe('Bearer free-key')
 		expect(request.body).toMatchObject({ model: 'test-model', stream: true, reasoning_effort: 'low' })
+	})
+
+	it('keeps reading through chunks that carry no answer text', async () => {
+		const stream = await streamAnswer(route('/thinking'), ask, AbortSignal.timeout(5000))
+		expect(await readAll(stream)).toBe('Done thinking.')
 	})
 
 	it('sends no authorization header without a key', async () => {
