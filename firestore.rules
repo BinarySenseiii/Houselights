@@ -6,50 +6,15 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isUser(uid) { return signedIn() && request.auth.uid == uid; }
     function profilePath(uid) { return /databases/$(database)/documents/profiles/$(uid); }
-    function libraryIsPublic(uid) {
-      return exists(profilePath(uid)) && get(profilePath(uid)).data.get('isPrivate', false) == false;
-    }
-    function isImdbId(id) { return id.matches('^tt[0-9]{5,10}$'); }
-    function validStatus(s) { return s == null || s in ['want', 'watching', 'watched', 'rewatch']; }
-    function optionalString(v, max) { return v == null || (v is string && v.size() <= max); }
     function boundedString(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
-    function isModerator() { return signedIn() && exists(/databases/$(database)/documents/moderators/$(request.auth.uid)); }
-    function hasBlocked(owner, other) { return exists(/databases/$(database)/documents/blocks/$(owner + '_' + other)); }
 
     match /users/{uid} {
       allow read, write: if isUser(uid);
 
-      match /library/{movieId} {
-        allow read: if isUser(uid) || libraryIsPublic(uid);
-        allow delete: if isUser(uid);
-        allow create, update: if isUser(uid)
-          && isImdbId(movieId)
-          && request.resource.data.movieId == movieId
-          && validStatus(request.resource.data.status)
-          && request.resource.data.favorite is bool
-          && (request.resource.data.status != null || request.resource.data.favorite == true)
-          && request.resource.data.title is string && request.resource.data.title.size() <= 300
-          && request.resource.data.genres is list && request.resource.data.genres.size() <= 8
-          && (request.resource.data.userRating == null
-              || (request.resource.data.userRating is int && request.resource.data.userRating >= 1 && request.resource.data.userRating <= 10));
-      }
-
-      match /views/{movieId} {
-        allow read, delete: if isUser(uid);
-        allow create, update: if isUser(uid) && isImdbId(movieId) && request.resource.data.movieId == movieId;
-      }
-
       match /notifications/{nid} {
-        function wants(key) {
+        function wantsNightUpdates() {
           let account = /databases/$(database)/documents/users/$(uid);
-          return !exists(account) || get(account).data.get('notify', {}).get(key, true) != false;
-        }
-        function preferenceFor(type) {
-          return type in ['review_like', 'review_helpful'] ? 'likes'
-            : (type in ['review_reply', 'reply_reply', 'discussion_comment'] ? 'replies'
-            : (type == 'follow' ? 'follows'
-            : (type == 'mention' ? 'mentions'
-            : (type in ['night_invite', 'night_picked', 'night_joined'] ? 'nights' : 'collections'))));
+          return !exists(account) || get(account).data.get('notify', {}).get('nights', true) != false;
         }
         allow read, delete: if isUser(uid);
         allow update: if isUser(uid)
@@ -58,48 +23,34 @@ service cloud.firestore {
         allow create: if signedIn()
           && request.auth.uid != uid
           && request.resource.data.keys().hasOnly(['type', 'actorUid', 'actorName', 'actorPhoto', 'subject', 'href', 'read', 'createdAt'])
-          && request.resource.data.type in ['review_like', 'review_helpful', 'review_reply', 'reply_reply',
-                                            'collection_invite', 'collection_item', 'follow', 'mention', 'discussion_comment',
-                                            'night_invite', 'night_picked', 'night_joined']
-          && !hasBlocked(uid, request.auth.uid)
+          && request.resource.data.type in ['night_invite', 'night_picked', 'night_joined']
           && request.resource.data.actorUid == request.auth.uid
           && request.resource.data.read == false
-          && request.resource.data.actorName is string && request.resource.data.actorName.size() <= 50
-          && request.resource.data.actorPhoto is string && request.resource.data.actorPhoto.size() <= 2000
-          && request.resource.data.subject is string && request.resource.data.subject.size() <= 200
-          && request.resource.data.href is string && request.resource.data.href.size() <= 400
+          && boundedString(request.resource.data.actorName, 0, 50)
+          && boundedString(request.resource.data.actorPhoto, 0, 2000)
+          && boundedString(request.resource.data.subject, 0, 200)
+          && boundedString(request.resource.data.href, 1, 400)
           && request.resource.data.href.matches('^/.*')
           && request.resource.data.createdAt == request.time
-          && wants(preferenceFor(request.resource.data.type));
+          && wantsNightUpdates();
       }
     }
 
     match /profiles/{uid} {
       allow read: if true;
       allow create: if isUser(uid)
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'username', 'createdAt', 'updatedAt'])
         && request.resource.data.uid == uid
         && request.resource.data.username == null
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 50
-        && request.resource.data.isPrivate == false;
+        && boundedString(request.resource.data.displayName, 1, 50)
+        && boundedString(request.resource.data.photoURL, 0, 2000);
       allow update: if isUser(uid)
         && request.resource.data.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['displayName', 'photoURL', 'bio', 'favoriteGenres', 'isPrivate', 'username', 'updatedAt'])
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() > 0 && request.resource.data.displayName.size() <= 50
-        && optionalString(request.resource.data.bio, 160)
-        && request.resource.data.favoriteGenres is list && request.resource.data.favoriteGenres.size() <= 6
-        && request.resource.data.isPrivate is bool
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'username', 'updatedAt'])
+        && boundedString(request.resource.data.displayName, 1, 50)
         && (request.resource.data.username == resource.data.username
             || (request.resource.data.username is string
                 && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid));
-    }
-
-    match /profiles/{uid} {
-      allow update: if isModerator()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bio', 'updatedAt'])
-        && request.resource.data.bio == '';
     }
 
     match /usernames/{name} {
@@ -111,314 +62,6 @@ service cloud.firestore {
       allow delete: if signedIn()
         && resource.data.uid == request.auth.uid
         && getAfter(profilePath(request.auth.uid)).data.username != name;
-    }
-
-    match /reviews/{reviewId} {
-      function reviewPath() { return /databases/$(database)/documents/reviews/$(reviewId); }
-      function reactionPath(uid) { return /databases/$(database)/documents/reviews/$(reviewId)/reactions/$(uid); }
-      function replyPath(id) { return /databases/$(database)/documents/reviews/$(reviewId)/replies/$(id); }
-      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
-
-      function flagBefore(uid, key) { return exists(reactionPath(uid)) && get(reactionPath(uid)).data.get(key, false) == true; }
-      function flagAfter(uid, key) { return existsAfter(reactionPath(uid)) && getAfter(reactionPath(uid)).data.get(key, false) == true; }
-      function delta(uid, key) { return (flagAfter(uid, key) ? 1 : 0) - (flagBefore(uid, key) ? 1 : 0); }
-      function countersMatch(uid) {
-        let before = get(reviewPath()).data;
-        let after = getAfter(reviewPath()).data;
-        return after.get('likeCount', 0) == before.get('likeCount', 0) + delta(uid, 'like')
-          && after.get('helpfulCount', 0) == before.get('helpfulCount', 0) + delta(uid, 'helpful');
-      }
-      function replyCounterValid() {
-        let id = request.resource.data.lastReplyChange;
-        let count = request.resource.data.replyCount;
-        let before = resource.data.get('replyCount', 0);
-        return id is string && (
-          (count == before + 1 && !exists(replyPath(id)) && existsAfter(replyPath(id)))
-          || (count == before - 1 && exists(replyPath(id)) && !existsAfter(replyPath(id)))
-        );
-      }
-      function authorOrModerator() { return get(reviewPath()).data.uid == request.auth.uid || isModerator(); }
-      function validContent(d) {
-        return d.body is string && d.body.size() >= 10 && d.body.size() <= 4000
-          && d.hasSpoilers is bool
-          && d.rating is int && d.rating >= 1 && d.rating <= 10
-          && d.displayName is string && d.displayName.size() > 0 && d.displayName.size() <= 50
-          && d.photoURL is string && d.photoURL.size() <= 2000
-          && (d.username == null || d.username is string);
-      }
-
-      allow read: if true;
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['movieId', 'movieTitle', 'uid', 'displayName', 'photoURL', 'username', 'body',
-             'rating', 'hasSpoilers', 'likeCount', 'helpfulCount', 'replyCount', 'createdAt', 'updatedAt'])
-        && isImdbId(request.resource.data.movieId)
-        && reviewId == request.resource.data.movieId + '_' + request.auth.uid
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.movieTitle is string && request.resource.data.movieTitle.size() <= 300
-        && validContent(request.resource.data)
-        && request.resource.data.likeCount == 0
-        && request.resource.data.helpfulCount == 0
-        && request.resource.data.replyCount == 0;
-      allow update: if signedIn() && (
-        (resource.data.uid == request.auth.uid
-          && changed().hasOnly(['displayName', 'photoURL', 'username', 'body', 'rating', 'hasSpoilers', 'updatedAt'])
-          && validContent(request.resource.data))
-        || (resource.data.uid != request.auth.uid
-          && changed().hasOnly(['likeCount', 'helpfulCount'])
-          && countersMatch(request.auth.uid))
-        || (changed().hasOnly(['replyCount', 'lastReplyChange']) && replyCounterValid())
-      );
-      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isModerator());
-
-      match /reactions/{uid} {
-        allow read: if isUser(uid) || (signedIn() && authorOrModerator());
-        allow create, update: if isUser(uid)
-          && exists(reviewPath())
-          && get(reviewPath()).data.uid != uid
-          && request.resource.data.keys().hasOnly(['uid', 'like', 'helpful', 'updatedAt'])
-          && request.resource.data.uid == uid
-          && request.resource.data.like is bool
-          && request.resource.data.helpful is bool
-          && countersMatch(uid);
-        allow delete: if (isUser(uid) && countersMatch(uid))
-          || (signedIn() && authorOrModerator() && !existsAfter(reviewPath()));
-      }
-
-      match /replies/{replyId} {
-        function replyCountMoves(step) {
-          return getAfter(reviewPath()).data.get('replyCount', 0) == get(reviewPath()).data.get('replyCount', 0) + step
-            && getAfter(reviewPath()).data.get('lastReplyChange', '') == replyId;
-        }
-        function validBody(d) { return d.body is string && d.body.size() >= 1 && d.body.size() <= 1000; }
-
-        allow read: if true;
-        allow create: if signedIn()
-          && exists(reviewPath())
-          && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'username', 'body', 'parentId', 'deleted', 'createdAt'])
-          && request.resource.data.uid == request.auth.uid
-          && validBody(request.resource.data)
-          && request.resource.data.deleted == false
-          && request.resource.data.displayName is string && request.resource.data.displayName.size() > 0
-          && request.resource.data.displayName.size() <= 50
-          && (request.resource.data.parentId == null
-              || (request.resource.data.parentId is string && exists(replyPath(request.resource.data.parentId))))
-          && !hasBlocked(get(reviewPath()).data.uid, request.auth.uid)
-          && replyCountMoves(1);
-        allow update: if signedIn()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'deleted', 'updatedAt'])
-          && (
-            (request.resource.data.deleted == true && request.resource.data.body == ''
-              && (resource.data.uid == request.auth.uid || authorOrModerator()))
-            || (resource.data.uid == request.auth.uid && request.resource.data.deleted == false && validBody(request.resource.data))
-          );
-        allow delete: if signedIn() && (
-          ((resource.data.uid == request.auth.uid || get(reviewPath()).data.uid == request.auth.uid) && replyCountMoves(-1))
-          || (authorOrModerator() && !existsAfter(reviewPath()))
-        );
-      }
-    }
-
-    match /collections/{cid} {
-      function collPath() { return /databases/$(database)/documents/collections/$(cid); }
-      function isMember(d) { return signedIn() && (d.ownerUid == request.auth.uid || request.auth.uid in d.collaborators); }
-      function canView(d) { return d.visibility in ['public', 'unlisted'] || isMember(d); }
-      function validCollection(d) {
-        return d.keys().hasOnly(['ownerUid', 'ownerName', 'ownerUsername', 'title', 'description', 'visibility',
-                                 'collaborators', 'itemCount', 'coverPosters', 'createdAt', 'updatedAt'])
-          && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
-          && d.description is string && d.description.size() <= 500
-          && d.visibility in ['public', 'unlisted', 'private']
-          && d.collaborators is list && d.collaborators.size() <= 10
-          && d.itemCount is int && d.itemCount >= 0
-          && d.coverPosters is list && d.coverPosters.size() <= 4
-          && d.ownerName is string && d.ownerName.size() <= 50;
-      }
-      function countStep() { return request.resource.data.itemCount - resource.data.itemCount; }
-
-      allow read: if canView(resource.data) || isModerator();
-      allow create: if signedIn()
-        && request.resource.data.ownerUid == request.auth.uid
-        && validCollection(request.resource.data)
-        && request.resource.data.itemCount == 0
-        && request.resource.data.coverPosters.size() == 0
-        && request.resource.data.collaborators.size() == 0;
-      allow update: if signedIn()
-        && validCollection(request.resource.data)
-        && request.resource.data.ownerUid == resource.data.ownerUid
-        && countStep() >= -1 && countStep() <= 1
-        && (
-          resource.data.ownerUid == request.auth.uid
-          || (request.auth.uid in resource.data.collaborators
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['itemCount', 'coverPosters', 'updatedAt']))
-          || (request.auth.uid in resource.data.collaborators
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['collaborators', 'updatedAt'])
-              && request.resource.data.collaborators == resource.data.collaborators.removeAll([request.auth.uid]))
-        );
-      allow delete: if signedIn() && (resource.data.ownerUid == request.auth.uid || isModerator());
-
-      match /items/{movieId} {
-        function coll() { return get(collPath()).data; }
-        function validItem(d) {
-          return d.keys().hasOnly(['movieId', 'slug', 'title', 'year', 'poster', 'rating', 'order', 'note', 'addedBy', 'addedAt', 'updatedAt'])
-            && d.movieId == movieId
-            && d.title is string && d.title.size() <= 300
-            && d.slug is string && d.slug.size() <= 300
-            && d.poster is string && d.poster.size() <= 2000
-            && d.order is number
-            && d.note is string && d.note.size() <= 500;
-        }
-
-        allow read: if canView(coll()) || isModerator();
-        allow create: if isMember(coll())
-          && isImdbId(movieId)
-          && validItem(request.resource.data)
-          && request.resource.data.addedBy == request.auth.uid
-          && getAfter(collPath()).data.itemCount == coll().itemCount + 1;
-        allow update: if isMember(coll())
-          && validItem(request.resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order', 'note', 'updatedAt']);
-        allow delete: if (isMember(coll()) && getAfter(collPath()).data.itemCount == coll().itemCount - 1)
-          || (signedIn() && (coll().ownerUid == request.auth.uid || isModerator()));
-      }
-    }
-
-    match /moderators/{uid} {
-      allow read: if isUser(uid);
-      allow write: if false;
-    }
-
-    match /follows/{id} {
-      allow read: if true;
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['follower', 'followee', 'createdAt'])
-        && request.resource.data.follower == request.auth.uid
-        && request.resource.data.followee is string
-        && request.resource.data.followee != request.auth.uid
-        && id == request.resource.data.follower + '_' + request.resource.data.followee
-        && exists(profilePath(request.resource.data.followee))
-        && !hasBlocked(request.resource.data.followee, request.auth.uid)
-        && request.resource.data.createdAt == request.time;
-      allow delete: if signedIn() && (resource == null
-        ? request.auth.uid in id.split('_')
-        : (resource.data.follower == request.auth.uid || resource.data.followee == request.auth.uid));
-    }
-
-    match /blocks/{id} {
-      allow read: if signedIn() && resource.data.blocker == request.auth.uid;
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['blocker', 'blocked', 'createdAt'])
-        && request.resource.data.blocker == request.auth.uid
-        && request.resource.data.blocked is string
-        && request.resource.data.blocked != request.auth.uid
-        && id == request.resource.data.blocker + '_' + request.resource.data.blocked;
-      allow delete: if signedIn() && resource.data.blocker == request.auth.uid;
-    }
-
-    match /activity/{id} {
-      allow read: if signedIn();
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['actorUid', 'actorName', 'actorPhoto', 'actorUsername', 'type', 'subject', 'image', 'href', 'rating', 'createdAt'])
-        && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.type in ['review', 'watched', 'favorite', 'collection', 'discussion']
-        && boundedString(request.resource.data.actorName, 1, 50)
-        && boundedString(request.resource.data.actorPhoto, 0, 2000)
-        && boundedString(request.resource.data.subject, 1, 200)
-        && boundedString(request.resource.data.image, 0, 2000)
-        && boundedString(request.resource.data.href, 1, 400) && request.resource.data.href.matches('^/.*')
-        && (request.resource.data.rating == null || (request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 10))
-        && request.resource.data.createdAt == request.time;
-      allow delete: if signedIn() && (resource.data.actorUid == request.auth.uid || isModerator());
-    }
-
-    match /discussions/{did} {
-      function dPath() { return /databases/$(database)/documents/discussions/$(did); }
-      function commentPath(id) { return /databases/$(database)/documents/discussions/$(did)/comments/$(id); }
-      function dChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
-      function validDiscussion(d) {
-        return boundedString(d.title, 5, 120)
-          && boundedString(d.body, 1, 5000)
-          && boundedString(d.authorName, 1, 50)
-          && boundedString(d.authorPhoto, 0, 2000)
-          && (d.movieId == null || isImdbId(d.movieId))
-          && (d.movieTitle == null || boundedString(d.movieTitle, 1, 300))
-          && (d.poll == null || (d.poll is list && d.poll.size() >= 2 && d.poll.size() <= 6))
-          && d.mentions is list && d.mentions.size() <= 10;
-      }
-      function authorOrMod() { return get(dPath()).data.authorUid == request.auth.uid || isModerator(); }
-      function commentCounterValid() {
-        let id = request.resource.data.lastCommentChange;
-        return id is string
-          && request.resource.data.commentCount == resource.data.get('commentCount', 0) + 1
-          && !exists(commentPath(id)) && existsAfter(commentPath(id))
-          && request.resource.data.lastActivityAt == request.time;
-      }
-
-      allow read: if true;
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'authorPhoto', 'authorUsername', 'title', 'body', 'movieId', 'movieTitle', 'poll', 'mentions', 'commentCount', 'createdAt', 'lastActivityAt'])
-        && request.resource.data.authorUid == request.auth.uid
-        && validDiscussion(request.resource.data)
-        && request.resource.data.commentCount == 0
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.lastActivityAt == request.time;
-      allow update: if signedIn() && (
-        (resource.data.authorUid == request.auth.uid
-          && dChanged().hasOnly(['title', 'body', 'mentions', 'updatedAt'])
-          && validDiscussion(request.resource.data))
-        || (dChanged().hasOnly(['commentCount', 'lastCommentChange', 'lastActivityAt']) && commentCounterValid())
-      );
-      allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isModerator());
-
-      match /comments/{cid} {
-        allow read: if true;
-        allow create: if signedIn()
-          && exists(dPath())
-          && request.resource.data.keys().hasOnly(['authorUid', 'authorName', 'authorPhoto', 'authorUsername', 'body', 'mentions', 'deleted', 'createdAt'])
-          && request.resource.data.authorUid == request.auth.uid
-          && boundedString(request.resource.data.body, 1, 2000)
-          && boundedString(request.resource.data.authorName, 1, 50)
-          && request.resource.data.mentions is list && request.resource.data.mentions.size() <= 10
-          && request.resource.data.deleted == false
-          && !hasBlocked(get(dPath()).data.authorUid, request.auth.uid)
-          && getAfter(dPath()).data.commentCount == get(dPath()).data.get('commentCount', 0) + 1
-          && getAfter(dPath()).data.lastCommentChange == cid;
-        allow update: if signedIn()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['body', 'deleted', 'updatedAt'])
-          && request.resource.data.deleted == true && request.resource.data.body == ''
-          && (resource.data.authorUid == request.auth.uid || authorOrMod());
-        allow delete: if signedIn() && authorOrMod() && !existsAfter(dPath());
-      }
-
-      match /votes/{uid} {
-        allow read: if true;
-        allow create, update: if isUser(uid)
-          && request.resource.data.keys().hasOnly(['option', 'updatedAt'])
-          && get(dPath()).data.poll != null
-          && request.resource.data.option is int
-          && request.resource.data.option >= 0
-          && request.resource.data.option < get(dPath()).data.poll.size();
-        allow delete: if isUser(uid) || (signedIn() && authorOrMod() && !existsAfter(dPath()));
-      }
-    }
-
-    match /reports/{rid} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['reporterUid', 'targetType', 'targetPath', 'targetOwnerUid', 'href', 'excerpt', 'reason', 'note', 'status', 'createdAt'])
-        && request.resource.data.reporterUid == request.auth.uid
-        && request.resource.data.targetType in ['review', 'reply', 'discussion', 'comment', 'profile', 'collection']
-        && request.resource.data.reason in ['spam', 'harassment', 'spoilers', 'inappropriate', 'other']
-        && boundedString(request.resource.data.targetPath, 3, 300)
-        && request.resource.data.targetOwnerUid is string
-        && boundedString(request.resource.data.href, 1, 400) && request.resource.data.href.matches('^/.*')
-        && boundedString(request.resource.data.excerpt, 0, 280)
-        && boundedString(request.resource.data.note, 0, 500)
-        && request.resource.data.status == 'open'
-        && request.resource.data.createdAt == request.time;
-      allow read: if isModerator();
-      allow update: if isModerator()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt'])
-        && request.resource.data.status in ['dismissed', 'actioned'];
-      allow delete: if isModerator();
     }
 
     match /nightInvites/{code} {
@@ -467,8 +110,7 @@ service cloud.firestore {
           && invite.nightId == nid
           && invite.revoked == false
           && request.time < invite.expiresAt
-          && (resource.data.scheduledAt == null || request.time < resource.data.scheduledAt + duration.value(4, 'h'))
-          && !hasBlocked(resource.data.hostUid, request.auth.uid);
+          && (resource.data.scheduledAt == null || request.time < resource.data.scheduledAt + duration.value(4, 'h'));
       }
       function validPicked(p) {
         return p == null || (p is map && p.keys().hasOnly(['tmdbId', 'title', 'year', 'poster'])
