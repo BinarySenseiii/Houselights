@@ -4,6 +4,7 @@ import { AppProps } from 'next/app'
 
 import { ReactElement, ReactNode } from 'react'
 
+import { AlertsProvider } from '@/features/alerts/AlertsProvider'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { SocialProvider } from '@/features/social/SocialProvider'
 import { LibraryProvider } from '@/features/library/LibraryProvider'
@@ -29,7 +30,9 @@ export default function App(props: AppPropsWithLayout) {
 			<MantineThemeProvider>
 				<AuthProvider>
 					<SocialProvider>
-						<LibraryProvider>{getLayout(<Component {...pageProps} />)}</LibraryProvider>
+						<LibraryProvider>
+							<AlertsProvider>{getLayout(<Component {...pageProps} />)}</AlertsProvider>
+						</LibraryProvider>
 					</SocialProvider>
 				</AuthProvider>
 			</MantineThemeProvider>

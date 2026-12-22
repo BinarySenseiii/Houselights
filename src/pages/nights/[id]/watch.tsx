@@ -4,9 +4,11 @@ import { PlayerHandle, VideoFilePlayer, YouTubePlayer } from '@/components/night
 import SourcePicker from '@/components/nights/SourcePicker'
 import Meta from '@/components/Seo'
 import { EmptyState, SignInPrompt } from '@/components/ui'
+import { useAlerts } from '@/features/alerts/AlertsProvider'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { nightHref } from '@/features/nights/firestore'
 import { useNight, useNightParts } from '@/features/nights/hooks'
+import { deadlineOf, hasVoted } from '@/features/nights/afk'
 import { useLiveControls, useLiveState, useServerOffset, useViewers } from '@/features/nights/live'
 import { useAfkVote } from '@/features/nights/useAfk'
 import { DRIFT_LIMIT, PlaybackState, WatchSource, expectedPosition, formatClock, needsSeek } from '@/features/nights/watch'
@@ -161,6 +163,20 @@ export default function ScreeningRoom() {
 	const [playerError, setPlayerError] = useState<string | null>(null)
 
 	const afk = useAfkVote(id, isMember, serverNow)
+	const { alert } = useAlerts()
+	const afkVote = afk.vote
+	// A vote someone else started that you can answer: chime here, or a desktop notification if this tab is behind.
+	useEffect(() => {
+		if (!afkVote || !user || !id || afkVote.status !== 'open' || afkVote.startedBy === user.uid) return
+		if (!afkVote.eligible.includes(user.uid) || hasVoted(afkVote, user.uid) || serverNow() > deadlineOf(afkVote)) return
+		alert({
+			id: `afk:${id}:${afkVote.startedBy}:${afkVote.startedAt}`,
+			kind: 'afk',
+			title: `${afkVote.startedByName} is going AFK`,
+			body: 'Vote now: pause the movie for them?',
+			href: `/nights/${id}/watch`,
+		})
+	}, [afkVote, user, id, alert, serverNow])
 	const player = useRef<PlayerHandle>(null)
 	const source = state.source
 	const { blocked, retry } = useFollow(player, state, serverNow, isMember && !!source && source.kind !== 'external')

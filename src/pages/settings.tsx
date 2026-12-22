@@ -1,3 +1,4 @@
+import AlertSettings from '@/components/AlertSettings'
 import NotificationSettings from '@/components/NotificationSettings'
 import BlockedAccounts from '@/components/social/BlockedAccounts'
 import Meta from '@/components/Seo'
@@ -226,6 +227,14 @@ export default function SettingsPage() {
 					description="What shows up under the bell. Turning one off stops new ones; it doesn’t remove old ones."
 				>
 					<NotificationSettings />
+				</Section>
+
+				<Section
+					id="alerts"
+					title="Sounds and desktop notifications"
+					description="How this browser tells you about something new. Sounds and desktop notifications are separate: have either, both or neither."
+				>
+					<AlertSettings />
 				</Section>
 
 				<Section

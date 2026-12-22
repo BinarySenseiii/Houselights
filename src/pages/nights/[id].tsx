@@ -1,6 +1,7 @@
 import { getTmdbData } from '@/api/client'
 import MovieSearch from '@/components/nights/MovieSearch'
 import NightChat from '@/components/nights/NightChat'
+import EnableAlertsPrompt from '@/components/nights/EnableAlertsPrompt'
 import InviteLink from '@/components/nights/InviteLink'
 import NightFormModal from '@/components/nights/NightFormModal'
 import Meta from '@/components/Seo'
@@ -435,6 +436,7 @@ export default function NightPage() {
 				)}
 			</div>
 
+			{isMember && <EnableAlertsPrompt />}
 			{isMember && (
 				<Paper p="md" radius="md" mb="lg" style={card}>
 					<Group position="apart">
