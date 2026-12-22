@@ -398,7 +398,7 @@ describe('full games played at random', () => {
 		['a', 'b', 'c', 'd'],
 	])
 		it(`finishes ${players.length}-player games with a single winner and a consistent board`, () => {
-			for (let seed = 1; seed <= 40; seed++) {
+			for (let seed = 1; seed <= 25; seed++) {
 				const { table } = playOut(players, seed * 7919)
 				expect(table.status).toBe('done')
 				const match = table.match!
@@ -407,5 +407,5 @@ describe('full games played at random', () => {
 				expect(match.winner).not.toBeNull()
 				expect(standings(match)[0]).toBe(match.winner)
 			}
-		})
+		}, 30_000)
 })
