@@ -52,6 +52,12 @@ describe('systemPrompt', () => {
 		expect(prompt).toMatch(/say so plainly/)
 	})
 
+	it('holds back at the very start and keeps later characters out', () => {
+		expect(systemPrompt(film, 'Interstellar', 10)).toMatch(/has only just started \(0:10\)/)
+		expect(systemPrompt(film, 'Interstellar', 2530)).not.toMatch(/only just started/)
+		expect(systemPrompt(film, 'Interstellar', 2530)).toMatch(/Don't mention characters who are only introduced later/)
+	})
+
 	it('admits it knows nothing about the film when none is linked', () => {
 		const prompt = systemPrompt(null, 'Cat compilation', 65)
 		expect(prompt).toContain('no film details')
@@ -68,7 +74,9 @@ describe('buildMessages', () => {
 		)
 		expect(messages.map(m => m.role)).toEqual(['system', 'user', 'assistant', 'user'])
 		expect(messages[1].content).toBe('[At 5:00] What is this place?')
-		expect(messages[3].content).toBe('[At 42:10] Who is Brand?')
+		expect(messages[3].content).toMatch(
+			/^\[At 42:10\] Who is Brand\?\n\n\(Answer only with what the film has shown or explained before 42:10\./,
+		)
 	})
 })
 

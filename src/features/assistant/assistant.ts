@@ -74,7 +74,12 @@ You have no film details: the video${sourceTitle ? ` ("${sourceTitle}")` : ''} i
 
 Answer in 1 to 3 short sentences of plain text.`
 
-	return `${common}
+	const early =
+		at < 5 * 60
+			? `\n\nThe film has only just started (${now}). Almost nothing has happened yet, so don't describe any plot beyond the opening, and don't say anyone has appeared yet.`
+			: ''
+
+	return `${common}${early}
 
 What you have:
 - The film details below, from TMDB.
@@ -84,11 +89,13 @@ What you have:
 ${describeFilm(film)}
 
 Rules:
-1. No spoilers. Only talk about what happens before ${now}. If an answer would need anything later, say you'll keep that for later.
-2. Your sense of when scenes happen is approximate. If you're not sure whether something has happened by ${now}, stay vague or say you're not sure rather than risk a spoiler.
-3. If a question depends on what's on screen, such as "who is this guy?", say you can't see the screen, then help another way: name the main characters likely introduced by now with their actors, or ask the viewer to describe the person or scene.
-4. If you don't know this film well, or you're unsure, say so plainly. Never invent characters, events or details.
-5. Answer in 2 to 5 short sentences of plain text, with no headings or lists. Put the actor in brackets after a character's name when it helps.`
+1. No spoilers. Only talk about what happens before ${now}. Assume the viewer knows the synopsis above and what happens before ${now}, and nothing else.
+2. Mysteries, twists and reveals stay hidden until the film reveals them. If a question asks what something really is, who someone really is, or why something is happening, and the film only explains it after ${now}, don't explain it, not even partly. Say the film gets to that later, and offer what's safe to say now, such as what the synopsis says.
+3. Your sense of when scenes happen is approximate. If you're not sure whether something has happened by ${now}, hold it back. A missed fact is fine; a spoiler is not.
+4. The cast list above is safe to share as "the film's main cast". But only say a character has appeared, or describe their part in the story, if you're confident that happens before ${now}. Don't mention characters who are only introduced later.
+5. If a question depends on what's on screen, such as "who is this guy?", say you can't see the screen, then help another way: name the main characters likely introduced by now with their actors, or ask the viewer to describe the person or scene.
+6. If you don't know this film well, or you're unsure, say so plainly. Never invent characters, events or details.
+7. Answer in 2 to 5 short sentences of plain text, with no headings or lists. Put the actor in brackets after a character's name when it helps.`
 }
 
 export const buildMessages = (film: FilmContext | null, ask: AskRequest): ChatMessage[] => [
@@ -97,7 +104,10 @@ export const buildMessages = (film: FilmContext | null, ask: AskRequest): ChatMe
 		{ role: 'user', content: `[At ${clockOf(turn.position)}] ${turn.question}` },
 		{ role: 'assistant', content: turn.answer },
 	]),
-	{ role: 'user', content: `[At ${clockOf(ask.position)}] ${ask.question}` },
+	{
+		role: 'user',
+		content: `[At ${clockOf(ask.position)}] ${ask.question}\n\n(Answer only with what the film has shown or explained before ${clockOf(ask.position)}. Check every part of your answer against that time, and hold back anything revealed later.)`,
+	},
 ]
 
 export const createSseReader = () => {
