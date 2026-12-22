@@ -5,38 +5,26 @@ export interface Profile {
 	displayName: string
 	photoURL: string
 	username: string | null
-	bio: string
-	favoriteGenres: string[]
-	isPrivate: boolean
 	createdAt: Timestamp | null
 	updatedAt: Timestamp | null
 }
 
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/
-export const BIO_MAX = 160
 export const DISPLAY_NAME_MAX = 50
-export const FAVORITE_GENRES_MAX = 6
 
 const RESERVED = new Set([
 	'admin',
 	'api',
-	'browse',
-	'dashboard',
-	'library',
-	'login',
-	'me',
-	'movie',
-	'movies',
+	'discover',
 	'houselights',
 	'join',
+	'me',
+	'movies',
 	'nights',
-	'reelriot',
+	'settings',
 	'sign-in',
 	'sign-up',
-	'settings',
 	'support',
-	'title',
-	'u',
 ])
 
 export const normaliseUsername = (value: string) => value.trim().toLowerCase()

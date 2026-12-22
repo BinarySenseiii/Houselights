@@ -1,7 +1,7 @@
 import { db } from '@/lib/firebase'
 import { type User } from 'firebase/auth'
 import { doc, getDoc, runTransaction, serverTimestamp, updateDoc, writeBatch, type Firestore } from 'firebase/firestore'
-import { DISPLAY_NAME_MAX, normaliseUsername, validateUsername, type Profile } from './profile'
+import { DISPLAY_NAME_MAX, normaliseUsername, validateUsername } from './profile'
 
 export const profileDoc = (uid: string) => doc(db, 'profiles', uid)
 export const accountDoc = (uid: string) => doc(db, 'users', uid)
@@ -17,9 +17,6 @@ export const ensureAccount = async (user: User, displayName?: string) => {
 		displayName: (displayName || user.displayName || 'Movie fan').trim().slice(0, DISPLAY_NAME_MAX),
 		photoURL: user.photoURL ?? '',
 		username: null,
-		bio: '',
-		favoriteGenres: [],
-		isPrivate: false,
 		createdAt: serverTimestamp(),
 		updatedAt: serverTimestamp(),
 	})
@@ -62,9 +59,4 @@ export const claimUsername = async (uid: string, current: string | null, wanted:
 export const resolveUsername = async (name: string, fs: Firestore = db): Promise<string | null> => {
 	const snap = await getDoc(usernameDoc(normaliseUsername(name), fs))
 	return snap.exists() ? (snap.data().uid as string) : null
-}
-
-export const loadProfile = async (uid: string): Promise<Profile | null> => {
-	const snap = await getDoc(profileDoc(uid))
-	return snap.exists() ? ({ ...(snap.data() as Profile), uid } as Profile) : null
 }
