@@ -1,8 +1,0 @@
-export { default as Container } from './Container'
-export { default as CustomTooltip } from './CustomTooltip'
-export { default as ButtonWithDivider } from './ButtonWithDivider'
-export { default as EmptyState } from './EmptyState'
-export { default as Shelf } from './Shelf'
-export { default as RatingBadge } from './RatingBadge'
-export { default as StatStrip } from './StatStrip'
-export { default as SignInPrompt } from './SignInPrompt'

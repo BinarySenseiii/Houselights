@@ -1,11 +1,5 @@
 import { createHash } from 'crypto'
 
-/**
- * GIF and sticker search through KLIPY (klipy.com), called from the server so the API key never reaches the
- * browser. Results are passed straight through, trimmed to what the pickers show: KLIPY's terms don't allow
- * caching or rehosting its content.
- */
-
 export type KlipyType = 'gifs' | 'stickers'
 
 export interface KlipyResult {
@@ -13,13 +7,9 @@ export interface KlipyResult {
 	title: string
 	width: number
 	height: number
-	/** Small animated preview for the picker grid. */
 	preview: string
-	/** Animated WebP to show in chat (stickers keep their transparency in WebP). */
 	webp: string
-	/** MP4 for GIFs in chat: a fraction of the size of the GIF or WebP. Empty for stickers. */
 	mp4: string
-	/** First frame, shown before a GIF plays and when motion is reduced. */
 	still: string
 }
 
@@ -48,7 +38,6 @@ const MEDIA_HOST = 'https://static.klipy.com/'
 
 const urlOf = (f?: KlipyFile) => (f?.url && f.url.startsWith(MEDIA_HOST) && f.url.length <= 500 ? f.url : '')
 
-/** Picks the sizes the app uses from one KLIPY item; null for ads or items without usable media. */
 export const toResult = (item: KlipyItem, type: KlipyType): KlipyResult | null => {
 	if (!item || item.type === 'ad' || !item.file) return null
 	const { hd, md, sm, xs } = item.file
@@ -61,7 +50,8 @@ export const toResult = (item: KlipyItem, type: KlipyType): KlipyResult | null =
 	const size = show?.webp ?? show?.gif ?? show?.mp4
 	const width = Math.round(Number(size?.width) || 0)
 	const height = Math.round(Number(size?.height) || 0)
-	if (!webp || !preview || (type === 'gifs' && !mp4) || width <= 0 || height <= 0 || width > 4096 || height > 4096) return null
+	if (!webp || !preview || (type === 'gifs' && !mp4) || width <= 0 || height <= 0 || width > 4096 || height > 4096)
+		return null
 	return {
 		id: String(item.slug ?? item.id ?? webp),
 		title: String(item.title ?? '').slice(0, 100),
@@ -74,16 +64,24 @@ export const toResult = (item: KlipyItem, type: KlipyType): KlipyResult | null =
 	}
 }
 
-/** A stable, anonymous id for KLIPY's per-user features: never the uid itself. */
 export const customerId = (uid: string) => createHash('sha256').update(`reelriot:${uid}`).digest('hex').slice(0, 32)
 
 export class KlipyError extends Error {
-	constructor(public status: number, message: string) {
+	constructor(
+		public status: number,
+		message: string,
+	) {
 		super(message)
 	}
 }
 
-export const searchKlipy = async (opts: { key: string; type: KlipyType; q: string; page: number; uid: string }): Promise<KlipyPage> => {
+export const searchKlipy = async (opts: {
+	key: string
+	type: KlipyType
+	q: string
+	page: number
+	uid: string
+}): Promise<KlipyPage> => {
 	const q = opts.q.trim().slice(0, 50)
 	const params = new URLSearchParams({
 		page: String(opts.page),
@@ -100,7 +98,10 @@ export const searchKlipy = async (opts: { key: string; type: KlipyType; q: strin
 		const res = await fetch(url, { signal: controller.signal, headers: { accept: 'application/json' } })
 		if (res.status === 429) throw new KlipyError(429, 'rate-limited')
 		if (!res.ok) throw new KlipyError(502, `klipy-${res.status}`)
-		const body = (await res.json()) as { result?: boolean; data?: { data?: KlipyItem[]; has_next?: boolean; current_page?: number } }
+		const body = (await res.json()) as {
+			result?: boolean
+			data?: { data?: KlipyItem[]; has_next?: boolean; current_page?: number }
+		}
 		const list = Array.isArray(body.data?.data) ? body.data!.data! : []
 		const items = list.map(i => toResult(i, opts.type)).filter((r): r is KlipyResult => r !== null)
 		const hasNext = body.data?.has_next ?? list.length >= PER_PAGE
