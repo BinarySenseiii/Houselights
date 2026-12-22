@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/cover.jpg" alt="Houselights: friends in different homes watching the same film together. Lights down. Friends in." width="100%">
+</p>
+
 # Houselights
 
 **Lights down. Friends in.**
