@@ -1,3 +1,4 @@
+import { AfkButton, AfkVoteCard } from '@/components/nights/AfkVote'
 import NightChat from '@/components/nights/NightChat'
 import { PlayerHandle, VideoFilePlayer, YouTubePlayer } from '@/components/nights/players'
 import SourcePicker from '@/components/nights/SourcePicker'
@@ -7,6 +8,7 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { nightHref } from '@/features/nights/firestore'
 import { useNight, useNightParts } from '@/features/nights/hooks'
 import { useLiveControls, useLiveState, useServerOffset, useViewers } from '@/features/nights/live'
+import { useAfkVote } from '@/features/nights/useAfk'
 import { DRIFT_LIMIT, PlaybackState, WatchSource, expectedPosition, formatClock, needsSeek } from '@/features/nights/watch'
 import { initialsOf } from '@/features/profile/types'
 import PageShell from '@/layout/PageShell'
@@ -158,6 +160,7 @@ export default function ScreeningRoom() {
 	const [choosing, setChoosing] = useState(false)
 	const [playerError, setPlayerError] = useState<string | null>(null)
 
+	const afk = useAfkVote(id, isMember, serverNow)
 	const player = useRef<PlayerHandle>(null)
 	const source = state.source
 	const { blocked, retry } = useFollow(player, state, serverNow, isMember && !!source && source.kind !== 'external')
@@ -212,6 +215,21 @@ export default function ScreeningRoom() {
 	}
 
 	const showPicker = isHost && (choosing || !source)
+
+	const goAfk = async () => {
+		try {
+			// Everyone with the room open can vote; anyone not in the night is left out.
+			await afk.start(viewers.map(v => v.uid).filter(uid => night.members.includes(uid)))
+		} catch (err) {
+			console.error(err)
+			toast.error('Couldn’t start the vote. Another one may have just started.')
+		}
+	}
+	const castAfkVote = (pause: boolean) =>
+		afk.cast(pause).catch(err => {
+			console.error(err)
+			toast.error('Your vote didn’t count: the vote may have just ended.')
+		})
 
 	return (
 		<PageShell>
@@ -291,6 +309,7 @@ export default function ScreeningRoom() {
 											onRestart={() => controls.startTogether(10).catch(() => toast.error('Could not start the countdown. Try again.'))}
 										/>
 									)}
+									{user && <AfkVoteCard vote={afk.vote} me={user.uid} canControl={canControl} serverNow={serverNow} onVote={castAfkVote} />}
 									{blocked && source.kind !== 'external' && (
 										<div className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(21,22,26,0.75)' }}>
 											<Button size="lg" leftIcon={<BsPlayFill />} onClick={retry}>
@@ -305,13 +324,16 @@ export default function ScreeningRoom() {
 									{playerError}
 								</Alert>
 							)}
-							{source.kind !== 'external' && (
+							<Group position="apart" align="flex-start" spacing="sm" noWrap>
 								<Text size="sm" color="dimmed">
-									{canControl
+									{source.kind === 'external'
+										? 'Need a break? Ask the room to pause.'
+										: canControl
 										? 'Your play, pause and seek go to everyone in the room.'
 										: 'The host is in control; your player follows theirs. You can change your own volume and go full screen.'}
 								</Text>
-							)}
+								<AfkButton vote={afk.vote} hasSource={!!source} playing={state.playing} serverNow={serverNow} onStart={goAfk} />
+							</Group>
 						</>
 					)}
 				</Stack>

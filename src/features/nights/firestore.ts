@@ -179,6 +179,7 @@ export const deleteNight = async (id: string) => {
 		getDocs(messagesRef(id)),
 		getDocs(collection(db, 'nights', id, 'viewers')),
 		getDocs(collection(db, 'nights', id, 'live')),
+		getDocs(collection(db, 'nights', id, 'afk')),
 	])
 	const refs = parts.flatMap(p => p.docs.map(d => d.ref))
 	for (let i = 0; i < refs.length; i += 450) {

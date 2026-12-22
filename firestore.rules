@@ -462,6 +462,7 @@ service cloud.firestore {
       function night() { return get(nightPath()).data; }
       function isNightMember() { return signedIn() && request.auth.uid in night().members; }
       function nChanged() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function afkPath() { return /databases/$(database)/documents/nights/$(nid)/afk/current; }
       function validPicked(p) {
         return p == null || (p is map && p.keys().hasOnly(['tmdbId', 'title', 'year', 'poster'])
           && p.tmdbId is string && p.tmdbId.matches('^[0-9]{1,9}$') && boundedString(p.title, 1, 300)
@@ -565,6 +566,72 @@ service cloud.firestore {
           || (resource.data.everyoneControls == true
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playing', 'position', 'updatedAt', 'updatedBy'])
             && request.resource.data.updatedBy == request.auth.uid)
+          // Anyone in the night may pause, but only in the same write that closes a passed AFK vote.
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['playing', 'position', 'updatedAt', 'updatedBy'])
+            && request.resource.data.playing == false
+            && request.resource.data.updatedBy == request.auth.uid
+            && exists(afkPath())
+            && get(afkPath()).data.status == 'open'
+            && getAfter(afkPath()).data.status == 'done'
+            && getAfter(afkPath()).data.result == 'pause')
+        );
+        allow delete: if signedIn() && night().hostUid == request.auth.uid;
+      }
+
+      // afk/current: "I'm going AFK" votes, one at a time. The starter counts as Yes; only people in the room
+      // when it starts may vote, once each. It closes when the result can't change or after `seconds`, and the
+      // result must match the votes: pause when Yes outnumbers No among those who voted (a tie keeps playing).
+      match /afk/{docId} {
+        function deadline(d) { return d.startedAt + duration.value(d.seconds, 's'); }
+        function validVote(d) {
+          return d.keys().hasOnly(['startedBy', 'startedByName', 'startedAt', 'seconds', 'eligible', 'yes', 'no', 'status', 'result', 'resolvedAt'])
+            && boundedString(d.startedByName, 1, 50)
+            && d.seconds == 30
+            && d.eligible is list && d.eligible.size() >= 1 && d.eligible.size() <= 20
+            && d.yes is list && d.no is list
+            && d.status in ['open', 'done'];
+        }
+        function freshVote(d) {
+          return d.startedBy == request.auth.uid
+            && d.startedAt == request.time
+            && request.auth.uid in d.eligible
+            && night().members.hasAll(d.eligible)
+            && d.yes == [request.auth.uid] && d.no.size() == 0
+            && d.status == 'open' && d.result == null && d.resolvedAt == null;
+        }
+        // Nothing else running: the last vote has a result shown for 10 seconds, or was abandoned.
+        function canReplace(r) {
+          return (r.status == 'done' && request.time > r.resolvedAt + duration.value(10, 's'))
+            || (r.status == 'open' && request.time > deadline(r) + duration.value(30, 's'));
+        }
+        function castVote(r, d) {
+          let uid = request.auth.uid;
+          return r.status == 'open' && request.time < deadline(r)
+            && uid in r.eligible && !(uid in r.yes) && !(uid in r.no)
+            && d.diff(r).affectedKeys().hasOnly(['yes', 'no'])
+            && ((d.yes == r.yes.concat([uid]) && d.no == r.no) || (d.no == r.no.concat([uid]) && d.yes == r.yes));
+        }
+        function decided(r) {
+          let yes = r.yes.size();
+          let no = r.no.size();
+          let waiting = r.eligible.size() - yes - no;
+          return request.time >= deadline(r)
+            ? (yes > no ? 'pause' : 'continue')
+            : (yes > no + waiting ? 'pause' : (yes + waiting <= no ? 'continue' : 'open'));
+        }
+        function settle(r, d) {
+          return r.status == 'open'
+            && d.diff(r).affectedKeys().hasOnly(['status', 'result', 'resolvedAt'])
+            && d.status == 'done' && d.resolvedAt == request.time
+            && d.result in ['pause', 'continue'] && d.result == decided(r);
+        }
+
+        allow read: if isNightMember();
+        allow create: if docId == 'current' && isNightMember() && validVote(request.resource.data) && freshVote(request.resource.data);
+        allow update: if docId == 'current' && isNightMember() && validVote(request.resource.data) && (
+          (canReplace(resource.data) && freshVote(request.resource.data))
+          || castVote(resource.data, request.resource.data)
+          || settle(resource.data, request.resource.data)
         );
         allow delete: if signedIn() && night().hostUid == request.auth.uid;
       }
