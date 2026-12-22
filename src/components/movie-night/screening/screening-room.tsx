@@ -49,6 +49,8 @@ function useFollow(
 	active: boolean,
 ) {
 	const [blocked, setBlocked] = useState(false)
+	// Bumped when a player becomes ready, to sync it straight away rather than at the next two-second tick.
+	const [nudge, setNudge] = useState(0)
 	useEffect(() => {
 		if (!active) return
 		const apply = async () => {
@@ -69,7 +71,8 @@ function useFollow(
 			clearTimeout(first)
 			clearInterval(t)
 		}
-	}, [player, state, serverNow, active])
+		// `nudge` isn't read inside: a new value only re-runs the effect to sync now.
+	}, [player, state, serverNow, active, nudge])
 
 	/** From a click, so the browser allows sound: jump to the room's position and play. */
 	const retry = async () => {
@@ -78,7 +81,8 @@ function useFollow(
 		p.seek(expectedPosition(state, serverNow()))
 		setBlocked(!(await p.play()))
 	}
-	return { blocked: active && blocked, retry }
+	const resync = useCallback(() => setNudge(n => n + 1), [])
+	return { blocked: active && blocked, retry, resync }
 }
 
 /** The stage is always dark: the house lights are down in here, whatever the site's theme. */
@@ -128,7 +132,12 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 
 	const player = useRef<PlayerHandle>(null)
 	const source = state.source
-	const { blocked, retry } = useFollow(player, state, serverNow, isMember && !!source && source.kind !== 'external')
+	const { blocked, retry, resync } = useFollow(
+		player,
+		state,
+		serverNow,
+		isMember && !!source && source.kind !== 'external',
+	)
 	const sourceKey = `${source?.kind}:${source?.id}`
 	const [errorFor, setErrorFor] = useState(sourceKey)
 	if (errorFor !== sourceKey) {
@@ -286,6 +295,7 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 											controls={canControl}
 											onLocalChange={onLocalChange}
 											onError={setPlayerError}
+											onReady={resync}
 										/>
 									)}
 									{source.kind === 'external' && (

@@ -144,16 +144,20 @@ const YT_ERRORS: Record<number, string> = {
  * YouTube's own embedded player, through its IFrame API. YouTube has no seek event, so for the person in
  * control a jump in the clock larger than normal playback is reported as a seek.
  */
-export const YouTubePlayer = forwardRef<PlayerHandle, PlayerEvents & { videoId: string }>(function YouTubePlayer(
-	{ videoId, controls, onLocalChange, onError },
-	ref,
-) {
+export const YouTubePlayer = forwardRef<
+	PlayerHandle,
+	PlayerEvents & {
+		videoId: string
+		/** Called once YouTube has the video loaded and the handle works, so the room can sync straight away. */
+		onReady?: () => void
+	}
+>(function YouTubePlayer({ videoId, controls, onLocalChange, onError, onReady }, ref) {
 	const host = useRef<HTMLDivElement>(null)
 	const player = useRef<YTPlayer | null>(null)
 	const applying = useRef(0)
 	const [ready, setReady] = useState(false)
-	const callbacks = useRef({ onLocalChange, onError })
-	callbacks.current = { onLocalChange, onError }
+	const callbacks = useRef({ onLocalChange, onError, onReady })
+	callbacks.current = { onLocalChange, onError, onReady }
 	const mark = () => {
 		applying.current = Date.now()
 	}
@@ -161,11 +165,15 @@ export const YouTubePlayer = forwardRef<PlayerHandle, PlayerEvents & { videoId: 
 
 	useEffect(() => {
 		let cancelled = false
+		// YouTube builds the player's methods (getPlayerState, playVideo…) only once it's ready, so the
+		// instance is kept here and exposed through `player` from onReady on. Until then, every handle method
+		// below sees no player and does nothing.
+		let instance: YTPlayer | null = null
 		loadYouTubeApi().then(() => {
 			if (cancelled || !host.current || !window.YT) return
 			const el = document.createElement('div')
 			host.current.appendChild(el)
-			player.current = new window.YT.Player(el, {
+			instance = new window.YT.Player(el, {
 				videoId,
 				width: '100%',
 				height: '100%',
@@ -178,7 +186,12 @@ export const YouTubePlayer = forwardRef<PlayerHandle, PlayerEvents & { videoId: 
 					modestbranding: 1,
 				},
 				events: {
-					onReady: () => !cancelled && setReady(true),
+					onReady: () => {
+						if (cancelled) return
+						player.current = instance
+						setReady(true)
+						callbacks.current.onReady?.()
+					},
 					onError: (e: { data: number }) =>
 						callbacks.current.onError?.(YT_ERRORS[e.data] ?? 'YouTube couldn’t play this video.'),
 					onStateChange: (e: { data: number }) => {
@@ -191,7 +204,8 @@ export const YouTubePlayer = forwardRef<PlayerHandle, PlayerEvents & { videoId: 
 		})
 		return () => {
 			cancelled = true
-			player.current?.destroy()
+			instance?.destroy()
+			instance = null
 			player.current = null
 			setReady(false)
 		}
@@ -221,7 +235,8 @@ export const YouTubePlayer = forwardRef<PlayerHandle, PlayerEvents & { videoId: 
 		getTime: () => player.current?.getCurrentTime() ?? 0,
 		isPaused: () => (player.current?.getPlayerState() ?? 2) !== 1,
 		play: async () => {
-			if (!player.current) return false
+			// Not ready yet isn't the browser blocking playback: the next sync after onReady starts it.
+			if (!player.current) return true
 			mark()
 			player.current.playVideo()
 			// YouTube reports a blocked autoplay by staying unstarted; give it a moment.
