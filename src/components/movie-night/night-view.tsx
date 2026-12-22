@@ -5,6 +5,7 @@ import { use, useMemo, useState } from 'react'
 import { Link } from '@/components/layout/page-transition'
 import { NightChat } from '@/components/movie-night/chat/night-chat'
 import { EnableAlertsPrompt } from '@/components/movie-night/enable-alerts-prompt'
+import { LudoTeaser } from '@/components/movie-night/ludo/ludo-entry'
 import { GuestList } from '@/components/movie-night/guest-list'
 import { NightHeader } from '@/components/movie-night/night-header'
 import { PickedFilm } from '@/components/movie-night/picked-film'
@@ -96,6 +97,7 @@ export function NightView({ params }: { params: Promise<{ nightId: string }> }) 
 						<div className="space-y-6">
 							{night.picked && <PickedFilm night={night} role={role} />}
 							{!night.picked && <Shortlist night={night} picks={parts.picks} votes={votes} role={role} />}
+							{isMember && <LudoTeaser night={night} />}
 							<GuestList night={night} role={role} />
 						</div>
 						<div className="lg:sticky lg:top-20 lg:self-start">

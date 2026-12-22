@@ -300,6 +300,23 @@ service cloud.firestore {
         allow delete: if isUser(uid) || (signedIn() && night().hostUid == request.auth.uid);
       }
 
+      match /games/{gameId} {
+        allow read: if isNightMember();
+        allow create, update: if false;
+        allow delete: if signedIn() && night().hostUid == request.auth.uid;
+      }
+
+      match /reactions/{rid} {
+        allow read: if isNightMember();
+        allow create: if isNightMember()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'emoji', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && boundedString(request.resource.data.name, 1, 50)
+          && request.resource.data.emoji in ['😂', '😭', '🔥', '😮', '👏', '💀']
+          && request.resource.data.at == request.time;
+        allow delete: if signedIn() && night().hostUid == request.auth.uid;
+      }
+
       function mediaBase() { return ['uid', 'name', 'photo', 'kind', 'body', 'createdAt']; }
       function klipyUrl(u) { return boundedString(u, 1, 500) && u.matches('https://static[.]klipy[.]com/[A-Za-z0-9._/-]+[.](gif|webp|jpg|jpeg|png|mp4|webm)'); }
       function notoUrl(u) { return boundedString(u, 1, 200) && u.matches('https://fonts[.]gstatic[.]com/s/e/notoemoji/latest/[0-9a-f_]+/512[.](webp|gif)'); }

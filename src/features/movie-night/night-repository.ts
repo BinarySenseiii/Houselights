@@ -94,7 +94,7 @@ export const voiceRef = (id: string, fs: Firestore = db) => collection(fs, 'nigh
 export const inviteDoc = (code: string, fs: Firestore = db) => doc(fs, 'nightInvites', code)
 const joinDoc = (id: string, uid: string, fs: Firestore) => doc(fs, 'nights', id, 'joins', uid)
 
-const NIGHT_PARTS = ['picks', 'votes', 'messages', 'viewers', 'live', 'afk', 'joins'] as const
+const NIGHT_PARTS = ['picks', 'votes', 'messages', 'viewers', 'live', 'afk', 'joins', 'games', 'reactions'] as const
 const BATCH_LIMIT = 450
 const DAY_MS = 86_400_000
 

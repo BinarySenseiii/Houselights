@@ -1,10 +1,12 @@
 'use client'
 
-import { CalendarX2, Play, Sparkles, Square } from 'lucide-react'
+import { CalendarX2, Dices, Play, Sparkles, Square } from 'lucide-react'
 import { use, useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Link } from '@/components/layout/page-transition'
 import { NightChat } from '@/components/movie-night/chat/night-chat'
+import { LudoGame } from '@/components/movie-night/ludo/ludo-game'
+import { ludoInvite } from '@/components/movie-night/ludo/ludo-entry'
 import { AfkButton, AfkVoteCard } from '@/components/movie-night/screening/afk-vote'
 import { FilmAssistant } from '@/components/movie-night/screening/film-assistant'
 import { VideoFilePlayer, YouTubePlayer, type PlayerHandle } from '@/components/movie-night/screening/players'
@@ -57,6 +59,7 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 	const [choosing, setChoosing] = useState(false)
 	const [playerError, setPlayerError] = useState<string | null>(null)
 	const [assistantOpen, setAssistantOpen] = useState(false)
+	const [gamesOpen, setGamesOpen] = useState(false)
 
 	const afkVote = afk.vote
 	const announceAfk = alerts.afk
@@ -307,6 +310,29 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 									picked={night.picked}
 									onClose={() => setAssistantOpen(false)}
 								/>
+							</div>
+						)}
+						{gamesOpen ? (
+							<LudoGame
+								nightId={night.id}
+								variant="panel"
+								moviePlaying={!!source && state.playing}
+								invite={ludoInvite(night)}
+								onClose={() => setGamesOpen(false)}
+								returnTo={
+									<Button variant="ghost" onClick={() => setGamesOpen(false)}>
+										Back to the film
+									</Button>
+								}
+							/>
+						) : (
+							<div className="flex items-center justify-between gap-3 rounded-xl border bg-card p-4">
+								<p className="text-sm text-muted-foreground">
+									{state.playing ? 'Ludo is here for the break.' : 'Waiting for everyone? Play a game of Ludo.'}
+								</p>
+								<Button size="sm" variant="outline" onClick={() => setGamesOpen(true)}>
+									<Dices /> Ludo
+								</Button>
 							</div>
 						)}
 						<section className="rounded-xl border bg-card p-4" aria-labelledby="in-the-room">

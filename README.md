@@ -68,6 +68,7 @@ Open http://localhost:3000.
 | `OPENROUTER_API_KEY`                    | server only        | Optional. A free OpenRouter key, used as a backup when Groq is at its limit                                                     |
 | `OPENROUTER_MODEL`                      | server only        | Optional. Defaults to `openrouter/free`, which picks any available free model                                                   |
 | `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | server only        | Optional. Any other OpenAI-compatible endpoint, such as Ollama, tried last                                                      |
+| `FIREBASE_SERVICE_ACCOUNT`              | server only        | A Firebase service account key (the JSON file, pasted as one value). Ludo's server uses it to roll dice and apply moves         |
 
 Never commit `.env.local`. Only `.env.example` is tracked.
 
@@ -77,7 +78,7 @@ Never commit `.env.local`. Only `.env.example` is tracked.
 2. Add your domains (and `localhost`) under Authentication → Settings → Authorized domains.
 3. Publish `firestore.rules`, with `firebase deploy --only firestore:rules` or by pasting it into the console.
 
-`firestore.rules` covers only the collections Houselights uses: `users` (with `notifications`), `profiles`, `usernames`, `nightInvites` and `nights` with its sub-collections. Anything else is denied.
+`firestore.rules` covers only the collections Houselights uses: `users` (with `notifications`), `profiles`, `usernames`, `nightInvites` and `nights` with its sub-collections. Ludo tables (`nights/{id}/games/ludo`) are read-only for browsers; only the server writes them. Anything else is denied.
 
 ## Film assistant
 
@@ -142,6 +143,29 @@ These limits are kept in memory on each server instance, so they reset when Verc
 
 Keys stay on the server and never reach the browser. Without any key, the panel says the assistant isn't set up.
 
+## Ludo
+
+Each movie night has one Ludo table for 2 to 4 people. Open it from the night page (full page) or from the screening room (a side panel that never covers the film).
+
+**How it stays fair.** Browsers can only read the game. Every action (join, ready, settings, start, roll, move, timeout, rematch) goes to `/api/games/ludo`, which checks the person's sign-in and night membership, then rolls the dice and applies the move on the server inside a Firestore transaction. Each table carries an action counter, so double clicks and stale actions are turned away.
+
+**Rules.** A 6 to leave base, a 6 earns another roll, exact rolls to reach home, and no captures on starred or start squares. The table host can switch on or off: three 6s in a row lose the turn, capturing earns another roll, reaching home earns another roll. Turns last 15, 30 or 60 seconds; when one runs out, it passes, and anyone who misses three turns in a row leaves the table. The first player with all four pieces home wins.
+
+**Setup** (free):
+
+1. In the Firebase console, open Project settings → Service accounts and click **Generate new private key**. A JSON file downloads. Treat it like a password.
+2. Add its whole contents as one environment variable, locally in `.env.local` and in Vercel (Production and Preview):
+
+   ```bash
+   FIREBASE_SERVICE_ACCOUNT={"type":"service_account","project_id":"...", ...}
+   ```
+
+   A base64-encoded copy of the file also works.
+
+3. Publish `firestore.rules`, then redeploy or restart `pnpm dev`.
+
+Without the key, the Ludo panel says it isn't switched on yet. Game sounds are made in the browser, can be turned off (each person's choice is remembered) and stay muted while the film plays.
+
 ## Scripts
 
 | Command                             | What it does                                          |
@@ -176,7 +200,7 @@ src/
     settings/           settings sections
   features/             domain logic, Firestore access and hooks, by feature
     auth/ profile/ movies/ movie-night/ notifications/ alerts/ assistant/
-  server/               server-only modules: TMDB, KLIPY, the AI model, token checks, rate limits, invite previews
+  server/               server-only modules: TMDB, KLIPY, the AI model, Ludo, Firebase admin, token checks, rate limits, invite previews
   lib/                  env parsing, Firebase client, utilities
 ```
 
