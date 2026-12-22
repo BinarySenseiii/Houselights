@@ -1,6 +1,6 @@
 'use client'
 
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import NextLink from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -8,6 +8,7 @@ import {
 	use,
 	useCallback,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -31,7 +32,12 @@ interface TransitionContextValue {
 const TransitionContext = createContext<TransitionContextValue | null>(null)
 
 const COVER_PATH =
-	'M-14 2C16 -6 50 8 114 -4C74 18 26 10 -12 20C30 28 72 20 114 16C82 38 30 32 -12 42C26 50 72 40 114 38C78 58 30 56 -12 64C30 72 72 62 114 60C76 80 26 76 -12 86C34 94 76 84 114 82C82 102 40 98 -14 108'
+	'M-24 2C16 -6 50 8 114 -4C74 18 26 10 -12 20C30 28 72 20 114 16C82 38 30 32 -12 42C26 50 72 40 114 38C78 58 30 56 -12 64C30 72 72 62 114 60C76 80 26 76 -12 86C34 94 76 84 114 82C82 102 40 98 -24 110'
+
+const ERASE_PATH =
+	'M-24 -6C18 4 60 -10 116 8C80 24 28 14 -14 30C28 38 70 26 116 34C84 52 30 44 -14 54C24 62 74 50 116 58C80 76 30 68 -14 78C28 86 70 76 116 82C86 98 40 92 -24 106'
+
+const STROKE = { strokeWidth: 30, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
 
 const EASE = [0.65, 0, 0.35, 1] as const
 
@@ -81,13 +87,17 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 
 	useEffect(() => {
 		if (phase !== 'loading') return
-		if (pushed.current && !isPending) {
-			pushed.current = false
-			const t = window.setTimeout(() => setPhase('revealing'), 80)
-			return () => window.clearTimeout(t)
+		if (!pushed.current || isPending) {
+			const timeout = window.setTimeout(() => setPhase('revealing'), 8000)
+			return () => window.clearTimeout(timeout)
 		}
-		const timeout = window.setTimeout(() => setPhase('revealing'), 8000)
-		return () => window.clearTimeout(timeout)
+		let frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(() => {
+				pushed.current = false
+				setPhase('revealing')
+			})
+		})
+		return () => cancelAnimationFrame(frame)
 	}, [phase, isPending])
 
 	const value = useMemo(() => ({ navigate, phase }), [navigate, phase])
@@ -95,37 +105,61 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
 	return (
 		<TransitionContext value={value}>
 			{children}
-			<AnimatePresence>
-				{phase !== 'idle' && (
-					<motion.div
-						key="scribble"
-						className="fixed inset-0 z-[100] cursor-progress"
-						aria-hidden
-						exit={{ opacity: 0, transition: { duration: 0.1 } }}
-					>
-						<svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full" fill="none">
-							<motion.path
-								d={COVER_PATH}
-								stroke="var(--scribble)"
-								strokeWidth={30}
-								strokeLinecap="round"
-								strokeLinejoin="round"
-								initial={{ pathLength: 0, pathOffset: 0 }}
-								animate={
-									phase === 'revealing'
-										? { pathLength: 0, pathOffset: 1, transition: { duration: 0.55, ease: EASE } }
-										: { pathLength: 1, pathOffset: 0, transition: { duration: 0.5, ease: EASE } }
-								}
-								onAnimationComplete={() => {
-									if (phase === 'covering') onCovered()
-									else if (phase === 'revealing') setPhase('idle')
-								}}
-							/>
-						</svg>
-					</motion.div>
-				)}
-			</AnimatePresence>
+			{phase !== 'idle' && (
+				<ScribbleOverlay
+					revealing={phase === 'revealing'}
+					onCovered={() => {
+						if (phase === 'covering') onCovered()
+					}}
+					onErased={() => setPhase('idle')}
+				/>
+			)}
 		</TransitionContext>
+	)
+}
+
+function ScribbleOverlay({
+	revealing,
+	onCovered,
+	onErased,
+}: {
+	revealing: boolean
+	onCovered: () => void
+	onErased: () => void
+}) {
+	const maskId = `scribble-erase-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
+	return (
+		<div className="fixed inset-0 z-100 cursor-progress contain-strict" aria-hidden>
+			<svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full" fill="none">
+				<defs>
+					<mask id={maskId} maskUnits="userSpaceOnUse" x="-50" y="-50" width="200" height="200">
+						<rect x="-50" y="-50" width="200" height="200" fill="#fff" />
+						<motion.path
+							d={ERASE_PATH}
+							stroke="#000"
+							{...STROKE}
+							initial={{ pathLength: 0 }}
+							animate={{ pathLength: revealing ? 1 : 0 }}
+							transition={{ duration: revealing ? 0.6 : 0, ease: EASE }}
+							onAnimationComplete={() => {
+								if (revealing) onErased()
+							}}
+						/>
+					</mask>
+				</defs>
+				<g mask={`url(#${maskId})`}>
+					<motion.path
+						d={COVER_PATH}
+						stroke="var(--scribble)"
+						{...STROKE}
+						initial={{ pathLength: 0 }}
+						animate={{ pathLength: 1 }}
+						transition={{ duration: 0.55, ease: EASE }}
+						onAnimationComplete={onCovered}
+					/>
+				</g>
+			</svg>
+		</div>
 	)
 }
 
