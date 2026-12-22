@@ -1,4 +1,4 @@
-import { DesktopPermission } from './logic'
+import { type DesktopPermission } from './logic'
 
 /** Desktop notifications with the browser's own Notifications API: free, no push service involved. */
 

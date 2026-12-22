@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { AlertContext, DEFAULT_ALERT_PREFS, KeyValueStore, chatAlertText, claimOnce, isFresh, isViewing, isWatching, nightOfPath, planAlert } from './logic'
+import {
+	type AlertContext,
+	DEFAULT_ALERT_PREFS,
+	type KeyValueStore,
+	chatAlertText,
+	claimOnce,
+	isFresh,
+	isViewing,
+	isWatching,
+	nightOfPath,
+	planAlert,
+} from './logic'
 
 const ctx = (over: Partial<AlertContext> = {}): AlertContext => ({
 	path: '/dashboard',
@@ -13,45 +24,71 @@ const ctx = (over: Partial<AlertContext> = {}): AlertContext => ({
 describe('routes', () => {
 	it('knows which night a page belongs to', () => {
 		expect(nightOfPath('/nights/abc')).toBe('abc')
-		expect(nightOfPath('/nights/abc/watch?x=1')).toBe('abc')
+		expect(nightOfPath('/nights/abc/screening?x=1')).toBe('abc')
 		expect(nightOfPath('/nights/join/CODE')).toBeNull()
 		expect(nightOfPath('/nights')).toBeNull()
 	})
 	it('treats a night page and its screening room as the same conversation', () => {
-		expect(isViewing('/nights/abc/watch', '/nights/abc')).toBe(true)
-		expect(isViewing('/nights/abc', '/nights/abc/watch')).toBe(true)
+		expect(isViewing('/nights/abc/screening', '/nights/abc')).toBe(true)
+		expect(isViewing('/nights/abc', '/nights/abc/screening')).toBe(true)
 		expect(isViewing('/nights/xyz', '/nights/abc')).toBe(false)
 		expect(isViewing('/title/603', '/title/603#reviews')).toBe(true)
 	})
 	it('knows when a movie is on', () => {
-		expect(isWatching('/nights/abc/watch')).toBe(true)
+		expect(isWatching('/nights/abc/screening')).toBe(true)
 		expect(isWatching('/nights/abc')).toBe(false)
 	})
 })
 
 describe('planning an alert', () => {
 	it('stays quiet in the conversation you are looking at', () => {
-		expect(planAlert('chat', '/nights/abc', ctx({ path: '/nights/abc' }))).toEqual({ sound: false, desktop: false, toast: false })
+		expect(planAlert('chat', '/nights/abc', ctx({ path: '/nights/abc' }))).toEqual({
+			sound: false,
+			desktop: false,
+			toast: false,
+		})
 	})
 	it('still chimes for an AFK vote in the room you are in', () => {
-		expect(planAlert('afk', '/nights/abc/watch', ctx({ path: '/nights/abc/watch' }))).toEqual({ sound: true, desktop: false, toast: false })
+		expect(planAlert('afk', '/nights/abc/screening', ctx({ path: '/nights/abc/screening' }))).toEqual({
+			sound: true,
+			desktop: false,
+			toast: false,
+		})
 	})
 	it('chimes and shows a toast elsewhere in the app', () => {
 		expect(planAlert('notification', '/nights/abc', ctx())).toEqual({ sound: true, desktop: false, toast: true })
 	})
 	it('does not interrupt a movie for something else', () => {
-		expect(planAlert('chat', '/nights/other', ctx({ path: '/nights/abc/watch' }))).toEqual({ sound: false, desktop: false, toast: false })
+		expect(planAlert('chat', '/nights/other', ctx({ path: '/nights/abc/screening' }))).toEqual({
+			sound: false,
+			desktop: false,
+			toast: false,
+		})
 	})
 	it('uses the desktop when the app is in the background', () => {
-		expect(planAlert('chat', '/nights/abc', ctx({ visible: false, path: '/nights/abc' }))).toEqual({ sound: true, desktop: true, toast: false })
+		expect(planAlert('chat', '/nights/abc', ctx({ visible: false, path: '/nights/abc' }))).toEqual({
+			sound: true,
+			desktop: true,
+			toast: false,
+		})
 	})
 	it('leaves it to the visible tab', () => {
-		expect(planAlert('chat', '/nights/abc', ctx({ visible: false, otherTabVisible: true }))).toEqual({ sound: false, desktop: false, toast: false })
+		expect(planAlert('chat', '/nights/abc', ctx({ visible: false, otherTabVisible: true }))).toEqual({
+			sound: false,
+			desktop: false,
+			toast: false,
+		})
 	})
 	it('keeps sound and desktop independent', () => {
 		const bg = { visible: false }
-		expect(planAlert('notification', '/x', ctx({ ...bg, prefs: { sound: false, desktop: true } }))).toMatchObject({ sound: false, desktop: true })
-		expect(planAlert('notification', '/x', ctx({ ...bg, prefs: { sound: true, desktop: false } }))).toMatchObject({ sound: true, desktop: false })
+		expect(planAlert('notification', '/x', ctx({ ...bg, prefs: { sound: false, desktop: true } }))).toMatchObject({
+			sound: false,
+			desktop: true,
+		})
+		expect(planAlert('notification', '/x', ctx({ ...bg, prefs: { sound: true, desktop: false } }))).toMatchObject({
+			sound: true,
+			desktop: false,
+		})
 	})
 	it('needs permission for desktop notifications', () => {
 		for (const permission of ['default', 'denied', 'unsupported'] as const) {

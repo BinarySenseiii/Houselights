@@ -29,7 +29,8 @@ let lastPlayed = 0
 
 const getContext = () => {
 	if (typeof window === 'undefined') return null
-	const Ctor: AudioContextClass | undefined = window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioContextClass }).webkitAudioContext
+	const Ctor: AudioContextClass | undefined =
+		window.AudioContext ?? (window as unknown as { webkitAudioContext?: AudioContextClass }).webkitAudioContext
 	if (!Ctor) return null
 	context ??= new Ctor()
 	return context

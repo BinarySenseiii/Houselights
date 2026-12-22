@@ -61,7 +61,8 @@ export const toResult = (item: KlipyItem, type: KlipyType): KlipyResult | null =
 	const size = show?.webp ?? show?.gif ?? show?.mp4
 	const width = Math.round(Number(size?.width) || 0)
 	const height = Math.round(Number(size?.height) || 0)
-	if (!webp || !preview || (type === 'gifs' && !mp4) || width <= 0 || height <= 0 || width > 4096 || height > 4096) return null
+	if (!webp || !preview || (type === 'gifs' && !mp4) || width <= 0 || height <= 0 || width > 4096 || height > 4096)
+		return null
 	return {
 		id: String(item.slug ?? item.id ?? webp),
 		title: String(item.title ?? '').slice(0, 100),
@@ -78,12 +79,21 @@ export const toResult = (item: KlipyItem, type: KlipyType): KlipyResult | null =
 export const customerId = (uid: string) => createHash('sha256').update(`reelriot:${uid}`).digest('hex').slice(0, 32)
 
 export class KlipyError extends Error {
-	constructor(public status: number, message: string) {
+	constructor(
+		public status: number,
+		message: string,
+	) {
 		super(message)
 	}
 }
 
-export const searchKlipy = async (opts: { key: string; type: KlipyType; q: string; page: number; uid: string }): Promise<KlipyPage> => {
+export const searchKlipy = async (opts: {
+	key: string
+	type: KlipyType
+	q: string
+	page: number
+	uid: string
+}): Promise<KlipyPage> => {
 	const q = opts.q.trim().slice(0, 50)
 	const params = new URLSearchParams({
 		page: String(opts.page),
@@ -100,7 +110,10 @@ export const searchKlipy = async (opts: { key: string; type: KlipyType; q: strin
 		const res = await fetch(url, { signal: controller.signal, headers: { accept: 'application/json' } })
 		if (res.status === 429) throw new KlipyError(429, 'rate-limited')
 		if (!res.ok) throw new KlipyError(502, `klipy-${res.status}`)
-		const body = (await res.json()) as { result?: boolean; data?: { data?: KlipyItem[]; has_next?: boolean; current_page?: number } }
+		const body = (await res.json()) as {
+			result?: boolean
+			data?: { data?: KlipyItem[]; has_next?: boolean; current_page?: number }
+		}
 		const list = Array.isArray(body.data?.data) ? body.data!.data! : []
 		const items = list.map(i => toResult(i, opts.type)).filter((r): r is KlipyResult => r !== null)
 		const hasNext = body.data?.has_next ?? list.length >= PER_PAGE

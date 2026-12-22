@@ -21,7 +21,7 @@ export const DEFAULT_ALERT_PREFS: AlertPrefs = { sound: true, desktop: false }
 export type DesktopPermission = 'default' | 'granted' | 'denied' | 'unsupported'
 
 export interface AlertContext {
-	/** The current route, e.g. /nights/abc/watch. */
+	/** The current route, e.g. /nights/abc/screening. */
 	path: string
 	visible: boolean
 	/** Whether some other tab of the app is visible right now. */
@@ -47,7 +47,7 @@ export const nightOfPath = (path: string) => {
 }
 
 /** A movie is on screen: the screening room. */
-export const isWatching = (path: string) => /^\/nights\/[^/]+\/watch$/.test(clean(path))
+export const isWatching = (path: string) => /^\/nights\/[^/]+\/screening$/.test(clean(path))
 
 /** Whether the route already shows what `href` points to. A night's page and its screening room both show its chat. */
 export const isViewing = (path: string, href: string) => {
@@ -67,14 +67,15 @@ export const planAlert = (kind: AlertKind, href: string, ctx: AlertContext): Ale
 }
 
 /** Only things that just happened: older items arrive when a list first loads or reshuffles. */
-export const isFresh = (createdAt: number | null, now: number, maxAgeMs = 2 * 60_000) => createdAt === null || now - createdAt < maxAgeMs
+export const isFresh = (createdAt: number | null, now: number, maxAgeMs = 2 * 60_000) =>
+	createdAt === null || now - createdAt < maxAgeMs
 
 export interface KeyValueStore {
 	getItem(key: string): string | null
 	setItem(key: string, value: string): void
 }
 
-const CLAIM_KEY = 'rr-alerted'
+const CLAIM_KEY = 'hl-alerted'
 const CLAIM_TTL_MS = 10 * 60_000
 
 /**

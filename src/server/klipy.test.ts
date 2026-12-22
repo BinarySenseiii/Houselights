@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { customerId, toResult } from './klipy'
 
-const file = (name: string, w = 498, h = 280) => ({ url: `https://static.klipy.com/ii/abc/14/af/${name}`, width: w, height: h })
+const file = (name: string, w = 498, h = 280) => ({
+	url: `https://static.klipy.com/ii/abc/14/af/${name}`,
+	width: w,
+	height: h,
+})
 
 const gifItem = {
 	id: 8041071659142944,
@@ -9,8 +13,18 @@ const gifItem = {
 	title: 'Hello',
 	file: {
 		hd: { gif: file('hd.gif'), webp: file('hd.webp'), jpg: file('hd.jpg'), mp4: file('hd.mp4') },
-		md: { gif: file('md.gif', 320, 180), webp: file('md.webp', 320, 180), jpg: file('md.jpg', 320, 180), mp4: file('md.mp4', 320, 180) },
-		sm: { gif: file('sm.gif', 200, 112), webp: file('sm.webp', 200, 112), jpg: file('sm.jpg', 200, 112), mp4: file('sm.mp4', 200, 112) },
+		md: {
+			gif: file('md.gif', 320, 180),
+			webp: file('md.webp', 320, 180),
+			jpg: file('md.jpg', 320, 180),
+			mp4: file('md.mp4', 320, 180),
+		},
+		sm: {
+			gif: file('sm.gif', 200, 112),
+			webp: file('sm.webp', 200, 112),
+			jpg: file('sm.jpg', 200, 112),
+			mp4: file('sm.mp4', 200, 112),
+		},
 	},
 }
 
@@ -35,7 +49,10 @@ describe('KLIPY results', () => {
 	it('drops ads, items without media and media from other hosts', () => {
 		expect(toResult({ ...gifItem, type: 'ad' }, 'gifs')).toBeNull()
 		expect(toResult({ slug: 'x' }, 'gifs')).toBeNull()
-		const elsewhere = { slug: 'x', file: { md: { webp: { url: 'https://evil.example/a.webp', width: 10, height: 10 } } } }
+		const elsewhere = {
+			slug: 'x',
+			file: { md: { webp: { url: 'https://evil.example/a.webp', width: 10, height: 10 } } },
+		}
 		expect(toResult(elsewhere, 'stickers')).toBeNull()
 	})
 

@@ -1,12 +1,12 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { AlertPrefs, DEFAULT_ALERT_PREFS } from './logic'
+import { type AlertPrefs, DEFAULT_ALERT_PREFS } from './logic'
 
 /**
  * Sound and desktop switches, saved in this browser: whether a device may chime or show notifications is
  * that device's business (the bell's per-type switches live on the account instead).
  */
 
-const KEY = 'rr-alert-prefs'
+const KEY = 'hl-alert-prefs'
 const listeners = new Set<() => void>()
 let cached: AlertPrefs | null = null
 

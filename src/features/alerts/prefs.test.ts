@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import type * as PrefsModule from './prefs'
 
 // A small stand-in for the browser window: storage plus events.
 const store = new Map<string, string>()
@@ -10,7 +11,7 @@ const fakeWindow = Object.assign(new EventTarget(), {
 })
 const storageEvent = (key: string) => Object.assign(new Event('storage'), { key })
 
-let prefs: typeof import('./prefs')
+let prefs: typeof PrefsModule
 beforeAll(async () => {
 	vi.stubGlobal('window', fakeWindow)
 	prefs = await import('./prefs')
@@ -23,12 +24,12 @@ describe('alert prefs', () => {
 
 	it('saves changes', () => {
 		prefs.setAlertPrefs({ desktop: true })
-		expect(JSON.parse(store.get('rr-alert-prefs')!)).toEqual({ sound: true, desktop: true })
+		expect(JSON.parse(store.get('hl-alert-prefs')!)).toEqual({ sound: true, desktop: true })
 	})
 
 	it('picks up a change made in another tab, with nothing subscribed', () => {
-		store.set('rr-alert-prefs', JSON.stringify({ sound: false, desktop: true }))
-		fakeWindow.dispatchEvent(storageEvent('rr-alert-prefs'))
+		store.set('hl-alert-prefs', JSON.stringify({ sound: false, desktop: true }))
+		fakeWindow.dispatchEvent(storageEvent('hl-alert-prefs'))
 		expect(prefs.getAlertPrefs()).toEqual({ sound: false, desktop: true })
 	})
 })
