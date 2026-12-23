@@ -1,13 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IDLE, type PlaybackState, type WatchSource } from './playback'
-import { ECHO_MS, REPORT_GAP_MS, createScreeningSync, type SyncPlayer } from './screening-sync'
+import {
+	ECHO_MS,
+	HANDOVER_QUIET_MS,
+	IN_FLIGHT_MS,
+	REPORT_GAP_MS,
+	createScreeningSync,
+	type SyncPlayer,
+} from './screening-sync'
 
 const youtube: WatchSource = { kind: 'youtube', id: 'abc', title: 'Trailer', url: null, poster: '', duration: null }
 const file: WatchSource = { kind: 'url', id: 'f1', title: 'Film', url: 'https://x/film.mp4', poster: '', duration: 600 }
 
 const T0 = Date.parse('2026-12-21T20:00:00Z')
 
-const fakePlayer = (start: { time?: number; paused?: boolean; allowPlay?: boolean } = {}) => {
+const fakePlayer = (start: { time?: number; paused?: boolean; allowPlay?: boolean; duration?: number } = {}) => {
 	let time = start.time ?? 0
 	let paused = start.paused ?? true
 	const calls: string[] = []
@@ -28,6 +35,7 @@ const fakePlayer = (start: { time?: number; paused?: boolean; allowPlay?: boolea
 			calls.push(`seek ${s}`)
 			time = s
 		},
+		getDuration: () => start.duration ?? 0,
 	}
 	return { player, calls }
 }
@@ -131,5 +139,89 @@ describe('screening sync', () => {
 		sync.dispose()
 		vi.advanceTimersByTime(REPORT_GAP_MS)
 		expect(reports).toEqual([[true, 1]])
+	})
+	it('ignores a closing player, so leaving the room never pauses everyone', () => {
+		const { sync, reports } = setup()
+		sync.dispose()
+		sync.local(false, 120)
+		vi.advanceTimersByTime(REPORT_GAP_MS * 2)
+		expect(reports).toEqual([])
+	})
+
+	it('does not undo the host’s own change while it is on its way to the room', async () => {
+		const { sync, reports } = setup()
+		const { player, calls } = fakePlayer({ time: 33, paused: false })
+		vi.setSystemTime(T0 + 10_000)
+		sync.local(true, 33)
+		expect(reports).toEqual([[true, 33]])
+		const before = live({ playing: false, position: 33, updatedAt: T0 })
+		vi.advanceTimersByTime(2000)
+		expect(await sync.follow(player, before)).toBe('ok')
+		expect(calls).toEqual([])
+		vi.advanceTimersByTime(IN_FLIGHT_MS)
+		await sync.follow(player, before)
+		expect(calls).toContain('pause')
+	})
+
+	it('lets the host act straight away when the page has only just loaded', () => {
+		const { sync, reports } = setup(false)
+		sync.configure({ report: (playing, position) => reports.push([playing, position]), canControl: true })
+		sync.local(true, 5)
+		expect(reports).toEqual([[true, 5]])
+	})
+
+	it('works again when the player is set up a second time, as React does in development', () => {
+		const { sync, reports } = setup()
+		sync.dispose()
+		sync.attach()
+		sync.local(true, 40)
+		expect(reports).toEqual([[true, 40]])
+	})
+
+	it('sends nothing while the page is being closed or hidden away', () => {
+		const { sync, reports } = setup()
+		sync.leaving(true)
+		sync.local(false, 120)
+		vi.advanceTimersByTime(REPORT_GAP_MS * 2)
+		expect(reports).toEqual([])
+		sync.leaving(false)
+		sync.local(true, 121)
+		expect(reports).toEqual([[true, 121]])
+	})
+
+	it('drops a change that was waiting to be sent when the page starts closing', () => {
+		const { sync, reports } = setup()
+		sync.local(true, 10)
+		sync.local(false, 11)
+		sync.leaving(true)
+		vi.advanceTimersByTime(REPORT_GAP_MS * 2)
+		expect(reports).toEqual([[true, 10]])
+	})
+
+	it('stays quiet for a moment after someone becomes the host, so the handover causes no jump', async () => {
+		const { sync, reports } = setup(false)
+		const report = (playing: boolean, position: number) => reports.push([playing, position])
+		await sync.follow(fakePlayer({ time: 50 }).player, live({ position: 50 }))
+		vi.advanceTimersByTime(ECHO_MS)
+		sync.local(false, 50)
+		sync.configure({ report, canControl: true })
+		sync.local(false, 50)
+		vi.advanceTimersByTime(ECHO_MS + HANDOVER_QUIET_MS - 10)
+		sync.local(true, 52)
+		expect(reports).toEqual([])
+		vi.advanceTimersByTime(20)
+		sync.local(false, 53)
+		expect(reports).toEqual([[false, 53]])
+	})
+
+	it('lets a finished video rest instead of restarting it from the top', async () => {
+		const { sync } = setup(false)
+		const { player, calls } = fakePlayer({ time: 600, paused: true, duration: 600 })
+		vi.setSystemTime(T0 + 60_000)
+		expect(await sync.follow(player, live({ source: file, playing: true, position: 590 }))).toBe('ok')
+		expect(calls).toEqual([])
+		const joined = fakePlayer({ time: 0, paused: true, duration: 600 })
+		expect(await sync.join(joined.player, live({ source: file, playing: true, position: 590 }))).toBe('ok')
+		expect(joined.calls).toEqual(['seek 650'])
 	})
 })

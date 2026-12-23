@@ -81,7 +81,10 @@ export function LudoDice({
 			{canRoll && (
 				<span
 					aria-hidden
-					className="absolute -inset-2 animate-pulse rounded-2xl motion-reduce:animate-none"
+					className={cn(
+						'absolute animate-pulse rounded-2xl motion-reduce:animate-none',
+						size < 44 ? '-inset-1' : '-inset-2',
+					)}
 					style={{ boxShadow: `0 0 0 2px ${tint ?? 'var(--bulb)'}, 0 0 24px 4px ${tint ?? 'var(--bulb)'}` }}
 				/>
 			)}

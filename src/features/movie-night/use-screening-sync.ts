@@ -23,7 +23,20 @@ export function useScreeningSync({
 }) {
 	const sync = useMemo(() => createScreeningSync(serverNow), [serverNow])
 	useEffect(() => sync.configure({ report, canControl }), [sync, report, canControl])
-	useEffect(() => () => sync.dispose(), [sync])
+	useEffect(() => {
+		sync.attach()
+		return () => sync.dispose()
+	}, [sync])
+	useEffect(() => {
+		const hide = () => sync.leaving(true)
+		const show = () => sync.leaving(false)
+		window.addEventListener('pagehide', hide)
+		window.addEventListener('pageshow', show)
+		return () => {
+			window.removeEventListener('pagehide', hide)
+			window.removeEventListener('pageshow', show)
+		}
+	}, [sync])
 
 	const [blocked, setBlocked] = useState(false)
 	const [readyCount, setReadyCount] = useState(0)

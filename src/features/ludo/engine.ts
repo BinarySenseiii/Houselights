@@ -277,7 +277,7 @@ export function applyAction(table: LudoTable, action: LudoAction, actor: Actor, 
 				photo: actor.photo.slice(0, 2000),
 				ready: false,
 			}
-			return commit(table, { ...table, seats: [...table.seats, seat], hostUid: table.hostUid ?? me }, [
+			return commit(table, { ...table, seats: [...table.seats, seat] }, [
 				{ kind: 'join', uid: me, text: `${seat.name} took a seat.`, at: now },
 			])
 		}
@@ -285,13 +285,16 @@ export function applyAction(table: LudoTable, action: LudoAction, actor: Actor, 
 		case 'leave': {
 			if (!seated) return fail('not-seated')
 			const seats = table.seats.filter(s => s.uid !== me)
-			const hostUid = isHost ? (seats[0]?.uid ?? null) : table.hostUid
 			const event = { kind: 'leave' as const, uid: me, text: `${nameIn(table, me)} left the table.`, at: now }
 			if (seats.length === 0)
-				return commit(table, { ...emptyTable(), settings: table.settings, events: table.events }, [event])
+				return commit(
+					table,
+					{ ...emptyTable(), hostUid: table.hostUid, settings: table.settings, events: table.events },
+					[event],
+				)
 			if (table.status === 'playing' && table.match?.order.includes(me))
-				return removeFromMatch({ ...table, hostUid }, me, now, event, seats)
-			return commit(table, { ...table, seats, hostUid, rematch: table.rematch.filter(u => u !== me) }, [event])
+				return removeFromMatch(table, me, now, event, seats)
+			return commit(table, { ...table, seats, rematch: table.rematch.filter(u => u !== me) }, [event])
 		}
 
 		case 'ready': {
@@ -430,9 +433,8 @@ export function applyAction(table: LudoTable, action: LudoAction, actor: Actor, 
 			const name = nameIn(table, slow)
 			if (misses >= MISSED_LIMIT) {
 				const seats = table.seats.filter(s => s.uid !== slow)
-				const hostUid = table.hostUid === slow ? (seats[0]?.uid ?? null) : table.hostUid
 				return removeFromMatch(
-					{ ...table, hostUid },
+					table,
 					slow,
 					now,
 					{

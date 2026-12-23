@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { type SyncPlayer } from '@/features/movie-night/screening-sync'
 
 export type PlayerHandle = SyncPlayer
@@ -20,6 +20,13 @@ const SEEK_JUMP_S = 2
 export const VideoFilePlayer = forwardRef<PlayerHandle, PlayerEvents & { src: string; poster?: string }>(
 	function VideoFilePlayer({ src, poster, controls, onChange, onError, onReady }, ref) {
 		const video = useRef<HTMLVideoElement>(null)
+		const mounted = useRef(false)
+		useLayoutEffect(() => {
+			mounted.current = true
+			return () => {
+				mounted.current = false
+			}
+		}, [])
 		const errorRef = useRef(onError)
 		useEffect(() => {
 			errorRef.current = onError
@@ -48,10 +55,15 @@ export const VideoFilePlayer = forwardRef<PlayerHandle, PlayerEvents & { src: st
 			seek: seconds => {
 				if (video.current) video.current.currentTime = seconds
 			},
+			getDuration: () => {
+				const d = video.current?.duration ?? 0
+				return Number.isFinite(d) ? d : 0
+			},
 		}))
 
 		const emit = () => {
-			if (video.current) onChange?.(!video.current.paused, video.current.currentTime)
+			const v = video.current
+			if (mounted.current && v?.isConnected) onChange?.(!v.paused, v.currentTime)
 		}
 
 		return (
@@ -92,6 +104,7 @@ interface YTPlayer {
 	playVideo: () => void
 	pauseVideo: () => void
 	seekTo: (seconds: number, allowSeekAhead: boolean) => void
+	getDuration: () => number
 	destroy: () => void
 }
 
@@ -211,6 +224,7 @@ export const YouTubePlayer = forwardRef<PlayerHandle, PlayerEvents & { videoId: 
 		},
 		pause: () => player.current?.pauseVideo(),
 		seek: seconds => player.current?.seekTo(seconds, true),
+		getDuration: () => player.current?.getDuration?.() ?? 0,
 	}))
 
 	return <div ref={host} className="h-full w-full [&_iframe]:h-full [&_iframe]:w-full [&>div]:h-full [&>div]:w-full" />

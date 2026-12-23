@@ -5,8 +5,13 @@ import { z } from 'zod'
 import { toTable } from '@/features/ludo/codec'
 import { TURN_CHOICES, applyAction, type Actor, type LudoError, type LudoTable } from '@/features/ludo/engine'
 
+export interface LudoMember {
+	actor: Actor
+	host: string
+}
+
 export interface LudoStore {
-	member: (nightId: string, uid: string) => Promise<Actor | null>
+	member: (nightId: string, uid: string) => Promise<LudoMember | null>
 	transact: (nightId: string, update: (table: LudoTable) => LudoTable) => Promise<LudoTable>
 }
 
@@ -69,15 +74,16 @@ export async function handleLudo(uid: string, raw: unknown, deps: LudoDeps): Pro
 	if (!parsed.success) return { status: 400, body: { error: 'invalid', now } }
 	const { nightId, seq, action } = parsed.data
 
-	const actor = await deps.store.member(nightId, uid)
-	if (!actor) return { status: 403, body: { error: 'not-member', now } }
+	const member = await deps.store.member(nightId, uid)
+	if (!member) return { status: 403, body: { error: 'not-member', now } }
 
 	try {
 		const table = await deps.store.transact(nightId, current => {
 			if (current.seq !== seq) throw new Stale(current.seq)
-			const out = applyAction(current, action, actor, { now: deps.now(), dice: deps.dice })
+			const hosted = { ...current, hostUid: member.host }
+			const out = applyAction(hosted, action, member.actor, { now: deps.now(), dice: deps.dice })
 			if (!out.ok) throw new Refused(out.error)
-			return out.table
+			return { ...out.table, hostUid: member.host }
 		})
 		return { status: 200, body: { ok: true, seq: table.seq, now: deps.now() } }
 	} catch (err) {
@@ -93,13 +99,17 @@ export const adminLudoStore = (db: Firestore): LudoStore => ({
 	async member(nightId, uid) {
 		const [night, profile] = await Promise.all([db.doc(`nights/${nightId}`).get(), db.doc(`profiles/${uid}`).get()])
 		const members = night.get('members')
-		if (!night.exists || !Array.isArray(members) || !members.includes(uid)) return null
+		const host = night.get('hostUid')
+		if (!night.exists || !Array.isArray(members) || !members.includes(uid) || typeof host !== 'string') return null
 		const name = profile.get('displayName')
 		const photo = profile.get('photoURL')
 		return {
-			uid,
-			name: typeof name === 'string' && name ? name : 'Player',
-			photo: typeof photo === 'string' ? photo : '',
+			host,
+			actor: {
+				uid,
+				name: typeof name === 'string' && name ? name : 'Player',
+				photo: typeof photo === 'string' ? photo : '',
+			},
 		}
 	},
 	transact: (nightId, update) =>

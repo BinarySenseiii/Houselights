@@ -22,6 +22,7 @@ const RULES: { key: 'threeSixes' | 'captureBonus' | 'homeBonus'; label: string; 
 
 export function LudoLobby({
 	table,
+	hostName,
 	me,
 	pending,
 	act,
@@ -29,6 +30,7 @@ export function LudoLobby({
 	compact,
 }: {
 	table: LudoTable
+	hostName: string
 	me: string | null
 	pending: LudoAction['type'] | null
 	act: (action: LudoAction) => void
@@ -57,7 +59,7 @@ export function LudoLobby({
 	}
 
 	const startHint = !isHost
-		? `Waiting for ${table.seats.find(s => s.uid === table.hostUid)?.name ?? 'the host'} to start.`
+		? `Only the host can start the game. Waiting for ${hostName}.`
 		: table.seats.length < 2
 			? 'You need at least one more player.'
 			: waiting.length

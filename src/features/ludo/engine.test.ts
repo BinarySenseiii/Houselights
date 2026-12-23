@@ -30,8 +30,10 @@ const refuse = (table: LudoTable, uid: string, action: LudoAction, now = 1000, d
 	return out.ok ? 'ok' : out.error
 }
 
+const hosted = (host: string): LudoTable => ({ ...emptyTable(), hostUid: host })
+
 const seated = (...uids: string[]) => {
-	let table = emptyTable()
+	let table = hosted(uids[0])
 	for (const uid of uids) table = act(table, uid, { type: 'join' })
 	for (const uid of uids.slice(1)) table = act(table, uid, { type: 'ready', ready: true })
 	return table
@@ -69,9 +71,9 @@ describe('the board', () => {
 })
 
 describe('the lobby', () => {
-	it('makes the first player the host and fills seats up to the limit', () => {
+	it('fills seats up to the limit without making anyone the host', () => {
 		let table = act(emptyTable(), 'a', { type: 'join' })
-		expect(table.hostUid).toBe('a')
+		expect(table.hostUid).toBeNull()
 		table = act(act(act(table, 'b', { type: 'join' }), 'c', { type: 'join' }), 'd', { type: 'join' })
 		expect(refuse(table, 'e', { type: 'join' })).toBe('full')
 		expect(refuse(table, 'a', { type: 'join' })).toBe('already-seated')
@@ -91,7 +93,7 @@ describe('the lobby', () => {
 
 	it('starts only when the host asks, everyone else is ready, and there are two players', () => {
 		expect(refuse(seated('a'), 'a', { type: 'start' })).toBe('too-few')
-		let table = act(act(emptyTable(), 'a', { type: 'join' }), 'b', { type: 'join' })
+		let table = act(act(hosted('a'), 'a', { type: 'join' }), 'b', { type: 'join' })
 		expect(refuse(table, 'a', { type: 'start' })).toBe('not-ready')
 		table = act(table, 'b', { type: 'ready', ready: true })
 		expect(refuse(table, 'b', { type: 'start' })).toBe('not-host')
@@ -102,10 +104,24 @@ describe('the lobby', () => {
 		expect(refuse(table, 'c', { type: 'join' })).toBe('in-progress')
 	})
 
-	it('hands the host role on when the host leaves', () => {
+	it('keeps the movie night host in charge after they leave their seat', () => {
 		const table = act(seated('a', 'b', 'c'), 'a', { type: 'leave' })
-		expect(table.hostUid).toBe('b')
+		expect(table.hostUid).toBe('a')
 		expect(table.seats.map(s => s.uid)).toEqual(['b', 'c'])
+		expect(refuse(table, 'b', { type: 'start' })).toBe('not-host')
+		expect(act(act(table, 'c', { type: 'ready', ready: true }), 'a', { type: 'start' }).status).toBe('playing')
+	})
+
+	it('never makes the first player to sit down the host', () => {
+		let table = act(act(hosted('host'), 'b', { type: 'join' }), 'c', { type: 'join' })
+		table = act(table, 'c', { type: 'ready', ready: true })
+		expect(refuse(table, 'b', { type: 'start' })).toBe('not-host')
+		expect(refuse(table, 'b', { type: 'settings', settings: { turnSeconds: 15 } })).toBe('not-host')
+		table = act(table, 'b', { type: 'ready', ready: true })
+		table = act(table, 'host', { type: 'start' })
+		expect(table.match!.order).toEqual(['b', 'c'])
+		expect(refuse(table, 'b', { type: 'lobby' })).toBe('not-host')
+		expect(act(table, 'host', { type: 'lobby' }).status).toBe('lobby')
 	})
 })
 
@@ -244,7 +260,7 @@ describe('timeouts, leaving and recovering abandoned games', () => {
 		table = act(table, 'b', { type: 'timeout' }, table.match!.turnEndsAt)
 		expect(table.match!.order).toEqual(['b', 'c'])
 		expect(table.seats.map(s => s.uid)).toEqual(['b', 'c'])
-		expect(table.hostUid).toBe('b')
+		expect(table.hostUid).toBe('a')
 		expect(table.events.at(-1)!.kind).toBe('removed')
 	})
 

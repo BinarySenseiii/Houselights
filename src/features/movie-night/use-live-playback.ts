@@ -8,6 +8,7 @@ import {
 	deleteDoc,
 	doc,
 	onSnapshot,
+	runTransaction,
 	serverTimestamp,
 	setDoc,
 	updateDoc,
@@ -133,12 +134,26 @@ export const useLiveControls = (nightId: string | undefined, serverNow: () => nu
 	const report = useCallback(
 		async (playing: boolean, position: number) => {
 			if (!nightId || !user) return
-			await updateDoc(liveDoc(nightId), {
-				playing,
-				position: Math.max(0, Math.min(position, 86_400)),
-				updatedAt: Timestamp.fromMillis(serverNow()),
-				updatedBy: user.uid,
-			}).catch(err => console.error('Could not sync playback', err))
+			if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+			const ref = liveDoc(nightId)
+			try {
+				await runTransaction(
+					db,
+					async tx => {
+						const snap = await tx.get(ref)
+						if (!snap.exists() || !snap.data().source) return
+						tx.update(ref, {
+							playing,
+							position: Math.max(0, Math.min(position, 86_400)),
+							updatedAt: Timestamp.fromMillis(serverNow()),
+							updatedBy: user.uid,
+						})
+					},
+					{ maxAttempts: 2 },
+				)
+			} catch (err) {
+				console.warn('Playback change not sent; following the room instead', err)
+			}
 		},
 		[nightId, user, serverNow],
 	)

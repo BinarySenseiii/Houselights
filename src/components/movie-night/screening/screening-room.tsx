@@ -317,6 +317,7 @@ export function ScreeningRoom({ params }: { params: Promise<{ nightId: string }>
 								nightId={night.id}
 								variant="panel"
 								moviePlaying={!!source && state.playing}
+								host={{ uid: night.hostUid, name: night.hostName }}
 								invite={ludoInvite(night)}
 								onClose={() => setGamesOpen(false)}
 								returnTo={

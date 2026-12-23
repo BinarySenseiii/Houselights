@@ -6,8 +6,9 @@ const { handleLudo, rollDie } = await import('./ludo')
 const { emptyTable } = await import('@/features/ludo/engine')
 type Table = ReturnType<typeof emptyTable>
 
-const memoryStore = (members: string[]) => {
+const memoryStore = (members: string[], firstHost = members[0]) => {
 	let table: Table = emptyTable()
+	let host = firstHost
 	let queue = Promise.resolve()
 	let writes = 0
 	return {
@@ -17,9 +18,12 @@ const memoryStore = (members: string[]) => {
 		get writes() {
 			return writes
 		},
+		handOver(to: string) {
+			host = to
+		},
 		store: {
 			member: async (_night: string, uid: string) =>
-				members.includes(uid) ? { uid, name: uid.toUpperCase(), photo: '' } : null,
+				members.includes(uid) ? { host, actor: { uid, name: uid.toUpperCase(), photo: '' } } : null,
 			transact: (_night: string, update: (t: Table) => Table) => {
 				const run = queue.then(async () => {
 					await new Promise(r => setTimeout(r, 1))
@@ -117,6 +121,31 @@ describe('the Ludo server', () => {
 		const memory = memoryStore(['ana', 'ben'])
 		await startTwo(memory)
 		expect(await send(memory, 'ben', { type: 'roll' })).toMatchObject({ status: 422, body: { error: 'not-your-turn' } })
+	})
+
+	it('lets only the movie night host start or end a game, whoever sat down first', async () => {
+		const memory = memoryStore(['host', 'ana', 'ben'], 'host')
+		await send(memory, 'ana', { type: 'join' })
+		await send(memory, 'ben', { type: 'join' })
+		await send(memory, 'ben', { type: 'ready', ready: true })
+		await send(memory, 'ana', { type: 'ready', ready: true })
+		expect(memory.table.hostUid).toBe('host')
+		expect(await send(memory, 'ana', { type: 'start' })).toMatchObject({ status: 422, body: { error: 'not-host' } })
+		expect((await send(memory, 'host', { type: 'start' })).status).toBe(200)
+		expect(memory.table.match!.order).toEqual(['ana', 'ben'])
+		expect(await send(memory, 'ana', { type: 'lobby' })).toMatchObject({ status: 422, body: { error: 'not-host' } })
+		expect((await send(memory, 'ana', { type: 'roll' })).status).toBe(200)
+		expect((await send(memory, 'host', { type: 'lobby' })).status).toBe(200)
+		expect(memory.table.status).toBe('lobby')
+	})
+
+	it('moves Ludo control to a newly elected host straight away', async () => {
+		const memory = memoryStore(['ana', 'ben'])
+		await startTwo(memory)
+		memory.handOver('ben')
+		expect(await send(memory, 'ana', { type: 'lobby' })).toMatchObject({ status: 422, body: { error: 'not-host' } })
+		expect((await send(memory, 'ben', { type: 'lobby' })).status).toBe(200)
+		expect(memory.table.hostUid).toBe('ben')
 	})
 
 	it('only ever rolls 1 to 6', () => {

@@ -60,6 +60,7 @@ export function LudoPage({ params }: { params: Promise<{ nightId: string }> }) {
 						<LudoGame
 							nightId={night.id}
 							variant="page"
+							host={{ uid: night.hostUid, name: night.hostName }}
 							invite={ludoInvite(night)}
 							returnTo={
 								<Button variant="ghost" asChild>

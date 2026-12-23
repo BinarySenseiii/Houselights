@@ -81,19 +81,26 @@ export function SeatCard({
 				</div>
 				<ColorMark color={color} className="absolute -right-0.5 -bottom-0.5 size-4 drop-shadow" />
 			</div>
-			<div className={cn('min-w-0 flex-1', align === 'end' && 'flex flex-col items-end')}>
+			<div className="min-w-0 flex-1">
 				<p
 					className={cn('flex min-w-0 items-center gap-1 text-sm font-semibold', align === 'end' && 'flex-row-reverse')}
+					title={you ? undefined : name}
 				>
 					<span className="truncate">{you ? 'You' : name}</span>
 					{host && <Crown className="size-3.5 shrink-0 text-bulb" aria-label="Table host" />}
 					{away && <WifiOff className="size-3.5 shrink-0 text-muted-foreground" aria-label="Missed a turn" />}
 				</p>
-				<p className="text-xs whitespace-nowrap text-muted-foreground">
+				<p className="truncate text-xs text-muted-foreground">
 					<span className="sr-only">{s.label}, </span>
 					{home}/4 home
 				</p>
-				<div className="mt-1 h-1 w-full max-w-24 overflow-hidden rounded-full bg-white/10" aria-hidden>
+				<div
+					className={cn(
+						'mt-1 h-1 w-full max-w-24 overflow-hidden rounded-full bg-white/10',
+						align === 'end' && 'ml-auto',
+					)}
+					aria-hidden
+				>
 					<div
 						className="h-full rounded-full transition-all duration-500"
 						style={{ width: `${Math.round(progress * 100)}%`, background: s.fill }}

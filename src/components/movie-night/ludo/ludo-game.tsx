@@ -1,7 +1,7 @@
 'use client'
 
 import { Dices, Eye, LogOut, Square, Volume2, VolumeX, WifiOff, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -46,13 +46,17 @@ export interface LudoGameProps {
 	nightId: string
 	variant: 'page' | 'panel'
 	moviePlaying?: boolean
+	host: { uid: string; name: string }
 	invite: { path: string; open: boolean }
 	returnTo: React.ReactNode
 	onClose?: () => void
 }
 
-export function LudoGame({ nightId, variant, moviePlaying = false, invite, returnTo, onClose }: LudoGameProps) {
-	const { table, ready, offline, configured, pending, send, serverNow, me } = useLudo(nightId)
+export function LudoGame({ nightId, variant, moviePlaying = false, host, invite, returnTo, onClose }: LudoGameProps) {
+	const ludo = useLudo(nightId)
+	const { ready, offline, configured, pending, send, serverNow, me } = ludo
+	const stored = ludo.table
+	const table = useMemo(() => ({ ...stored, hostUid: host.uid }), [stored, host.uid])
 	const { reactions, send: react } = useReactions(nightId, true)
 	const [soundOn, setSoundOn] = useSoundPreference()
 	const audible = soundOn && !moviePlaying
@@ -186,7 +190,15 @@ export function LudoGame({ nightId, variant, moviePlaying = false, invite, retur
 			<Shell compact={compact}>
 				{header}
 				<div className="mt-4">
-					<LudoLobby table={table} me={me} pending={pending} act={act} invite={invite} compact={compact} />
+					<LudoLobby
+						table={table}
+						hostName={host.name}
+						me={me}
+						pending={pending}
+						act={act}
+						invite={invite}
+						compact={compact}
+					/>
 				</div>
 				<EventFeed events={table.events} compact />
 			</Shell>
